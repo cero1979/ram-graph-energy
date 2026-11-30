@@ -41,8 +41,8 @@ Requirements:
   reproduced on CPU in seconds.
 
 ```bash
-git clone <REPOSITORY-URL> Repo_git
-cd Repo_git
+git clone https://github.com/cero1979/ram-graph-energy.git
+cd ram-graph-energy
 uv sync --locked
 ```
 
@@ -123,7 +123,7 @@ The tests in `tests/test_reproducibility.py` check, among other things, that:
 ## Repository structure
 
 ```text
-Repo_git/
+ram-graph-energy/
 ├── src/ram_experiments/       # package: energy, projection, methods, data, runner, CLI
 ├── tests/                     # pytest suite (includes the reproducibility test)
 ├── scripts/

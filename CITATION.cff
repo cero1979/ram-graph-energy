@@ -8,7 +8,7 @@ abstract: >-
 type: software
 version: 1.0.0
 license: MIT
-repository-code: "https://github.com/abelalv/energia-2"
+repository-code: "https://github.com/cero1979/ram-graph-energy"
 keywords:
   - graph energy
   - nuclear norm
