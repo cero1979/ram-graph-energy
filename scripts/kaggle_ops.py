@@ -1,23 +1,23 @@
-"""Operar el benchmark en Kaggle (GPU T4 x2) desde tu PC con la CLI oficial ``kaggle``.
+"""Operate the benchmark on Kaggle (GPU T4 x2) from your PC with the official ``kaggle`` CLI.
 
-Requisitos: ``pip install -U kaggle`` y un token de API (Kaggle -> Settings -> API ->
-"Generate New Token"; guárdalo en ``~/.kaggle/access_token`` o en la variable
-``KAGGLE_API_TOKEN``; el ``kaggle.json`` antiguo también sirve).
+Requirements: ``pip install -U kaggle`` and an API token (Kaggle -> Settings -> API ->
+"Generate New Token"; store it in ``~/.kaggle/access_token`` or in the
+``KAGGLE_API_TOKEN`` variable; the old ``kaggle.json`` also works).
 
-Flujo::
+Workflow::
 
-    python scripts/kaggle_ops.py check  --user TU_USUARIO
-    python scripts/kaggle_ops.py upload-code --user TU_USUARIO
+    python scripts/kaggle_ops.py check  --user YOUR_USERNAME
+    python scripts/kaggle_ops.py upload-code --user YOUR_USERNAME
     python scripts/kaggle_ops.py push e0      && python scripts/kaggle_ops.py status e0 --wait
     python scripts/kaggle_ops.py push pilot   && python scripts/kaggle_ops.py status pilot --wait
     python scripts/kaggle_ops.py download pilot
-    python scripts/kaggle_ops.py push main    # sesión 1; repetir push main para 2, 3, ...
+    python scripts/kaggle_ops.py push main    # session 1; repeat push main for 2, 3, ...
     python scripts/kaggle_ops.py status main --wait
-    python scripts/kaggle_ops.py download main --light   # o sin --light para todo
+    python scripts/kaggle_ops.py download main --light   # or without --light for everything
 
-Cada sesión del benchmark es un notebook distinto (``energia-2-main-s01``, ``-s02``...)
-que adjunta como entrada la salida de la sesión anterior. El registro local de
-sesiones vive en ``dist/kaggle/sessions.json``.
+Each benchmark session is a different notebook (``energia-2-main-s01``, ``-s02``...)
+that attaches the output of the previous session as input. The local session registry
+lives in ``dist/kaggle/sessions.json``.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist" / "kaggle"
 REGISTRY = DIST / "sessions.json"
 CODE_DATASET = "energia-2-code"
-ACCELERATOR = "NvidiaTeslaT4"  # GPU T4 x2 en Kaggle
+ACCELERATOR = "NvidiaTeslaT4"  # GPU T4 x2 on Kaggle
 
 NOTEBOOKS = {
     "e0": ("01_e0_e1/01_e0_e1.ipynb", "energia-2-e0-e1", False),
@@ -64,12 +64,12 @@ CODE_EXCLUDE = {
     "logs",
     "results",
 }
-#: Descarga ligera: el tar sin checkpoints y todos los json/csv/log (pequeños). Excluye
-#: ram_state.tar. Funciona tanto si Kaggle compara la ruta completa como el nombre.
+#: Light download: the tar without checkpoints plus every json/csv/log (small). Excludes
+#: ram_state.tar. Works whether Kaggle compares the full path or the file name.
 LIGHT_PATTERN = r"(results_light\.tar|\.json$|\.csv$|\.log$)"
 
 
-# --- utilidades ------------------------------------------------------------------
+# --- utilities ------------------------------------------------------------------
 
 
 def _run(
@@ -82,7 +82,7 @@ def _run(
 def _kaggle() -> str:
     executable = shutil.which("kaggle")
     if executable is None:
-        raise SystemExit("No encuentro la CLI 'kaggle'. Instálala con: pip install -U kaggle")
+        raise SystemExit("Cannot find the 'kaggle' CLI. Install it with: pip install -U kaggle")
     return executable
 
 
@@ -101,7 +101,7 @@ def _user(args: argparse.Namespace) -> str:
     registry = _registry()
     user = getattr(args, "user", None) or registry.get("user")
     if not user:
-        raise SystemExit("Indica tu usuario de Kaggle con --user (se recuerda después).")
+        raise SystemExit("Provide your Kaggle username with --user (it is remembered afterwards).")
     if registry.get("user") != user:
         registry["user"] = user
         _save_registry(registry)
@@ -144,11 +144,11 @@ def _next_session(registry: dict) -> int:
 def _last_session(registry: dict) -> int:
     sessions = [item["session"] for item in registry.get("main_sessions", [])]
     if not sessions:
-        raise SystemExit("Aún no has lanzado ninguna sesión main (push main).")
+        raise SystemExit("You have not launched any main session yet (push main).")
     return max(sessions)
 
 
-# --- subcomandos -------------------------------------------------------------------
+# --- subcommands -------------------------------------------------------------------
 
 
 def cmd_check(args: argparse.Namespace) -> int:
@@ -161,18 +161,19 @@ def cmd_check(args: argparse.Namespace) -> int:
     if listing.returncode != 0:
         print(listing.stderr)
         raise SystemExit(
-            "La CLI no autentica: revisa el token (~/.kaggle/access_token o kaggle.json)."
+            "The CLI does not authenticate: check the token "
+            "(~/.kaggle/access_token or kaggle.json)."
         )
-    print("credenciales OK para", user)
+    print("credentials OK for", user)
     status = _fingerprint_status()
-    print("huella del código:", status["current"][:16])
+    print("code fingerprint:", status["current"][:16])
     for name in ("pilot_manifest", "main_manifest"):
-        print(f"  {name}: {'coincide' if status[name] else 'NO coincide (regenera manifiestos)'}")
+        print(f"  {name}: {'matches' if status[name] else 'does NOT match (regenerate manifests)'}")
     return 0 if all(status[name] for name in ("pilot_manifest", "main_manifest")) else 1
 
 
 def _build_code_zip(target: Path) -> str:
-    """Zip del código (sin datos ni resultados). Prefiere ``git archive`` si está limpio."""
+    """Zip of the code (no data or results). Prefers ``git archive`` if the tree is clean."""
     target.parent.mkdir(parents=True, exist_ok=True)
     git = shutil.which("git")
     if git and (ROOT / ".git").exists():
@@ -186,7 +187,7 @@ def _build_code_zip(target: Path) -> str:
                 check=True,
             )
             return "git archive HEAD"
-        print("AVISO: hay cambios sin commit; se empaqueta el árbol de trabajo tal cual.")
+        print("NOTE: there are uncommitted changes; the working tree is packaged as is.")
     with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
         for path in sorted(ROOT.rglob("*")):
             relative = path.relative_to(ROOT)
@@ -199,15 +200,16 @@ def _build_code_zip(target: Path) -> str:
 
 
 def cmd_build_code(args: argparse.Namespace) -> int:
-    """Solo construye energia-2-code.zip (para subirlo por la web de Kaggle)."""
+    """Only build energia-2-code.zip (to upload it through the Kaggle website)."""
     status = _fingerprint_status()
     if not (status["pilot_manifest"] and status["main_manifest"]):
-        raise SystemExit("Los manifiestos no corresponden al código: regenéralos antes.")
+        raise SystemExit("The manifests do not correspond to the code: regenerate them first.")
     target = DIST / "code-dataset" / f"{CODE_DATASET}.zip"
     method = _build_code_zip(target)
     print(f"{target} ({method}, {target.stat().st_size / 1e6:.1f} MB)")
     print(
-        "Súbelo en kaggle.com -> Datasets -> New Dataset, con el nombre energia-2-code (privado)."
+        "Upload it at kaggle.com -> Datasets -> New Dataset, with the name "
+        "energia-2-code (private)."
     )
     return 0
 
@@ -218,7 +220,7 @@ def cmd_upload_code(args: argparse.Namespace) -> int:
     status = _fingerprint_status()
     if not (status["pilot_manifest"] and status["main_manifest"]):
         raise SystemExit(
-            "Los manifiestos no corresponden al código actual. Regenera con:\n"
+            "The manifests do not correspond to the current code. Regenerate with:\n"
             "  python -m ram_experiments.cli manifest --stage pilot "
             "--out configs/pilot_manifest.jsonl\n"
             "  python -m ram_experiments.cli manifest --stage main "
@@ -227,9 +229,9 @@ def cmd_upload_code(args: argparse.Namespace) -> int:
     registry = _registry()
     if registry.get("main_sessions") and not args.force:
         raise SystemExit(
-            "Ya lanzaste sesiones del benchmark con la versión actual del código. Subir otra "
-            "versión cambiaría la huella y las sesiones siguientes no podrían reanudar. "
-            "Usa --force solo si vas a empezar el benchmark de cero."
+            "You already launched benchmark sessions with the current code version. Uploading "
+            "another version would change the fingerprint and later sessions could not resume. "
+            "Use --force only if you are going to restart the benchmark from scratch."
         )
     folder = DIST / "code-dataset"
     shutil.rmtree(folder, ignore_errors=True)
@@ -241,22 +243,20 @@ def cmd_upload_code(args: argparse.Namespace) -> int:
         "licenses": [{"name": "MIT"}],
     }
     (folder / "dataset-metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
-    print(
-        f"zip del código ({method}): {(folder / f'{CODE_DATASET}.zip').stat().st_size / 1e6:.1f} MB"
-    )
+    print(f"code zip ({method}): {(folder / f'{CODE_DATASET}.zip').stat().st_size / 1e6:.1f} MB")
     exists = _run(
         [kaggle, "datasets", "status", f"{user}/{CODE_DATASET}"], check=False, capture=True
     )
     if exists.returncode == 0 and "ready" in (exists.stdout + exists.stderr).lower():
-        message = args.message or f"código {status['current'][:16]}"
+        message = args.message or f"code {status['current'][:16]}"
         _run([kaggle, "datasets", "version", "-p", str(folder), "-m", message])
     else:
         _run([kaggle, "datasets", "create", "-p", str(folder)])
     registry["code_fingerprint"] = status["current"]
     registry["code_uploaded"] = datetime.now(UTC).isoformat()
     _save_registry(registry)
-    print("Dataset privado listo:", f"https://www.kaggle.com/datasets/{user}/{CODE_DATASET}")
-    print("Kaggle tarda 1-3 minutos en procesarlo antes de poder usarlo en un notebook.")
+    print("Private dataset ready:", f"https://www.kaggle.com/datasets/{user}/{CODE_DATASET}")
+    print("Kaggle takes 1-3 minutes to process it before it can be used in a notebook.")
     return 0
 
 
@@ -281,7 +281,7 @@ def build_kernel_dir(
     config: dict[str, str] | None = None,
     out_root: Path = DIST / "kernels",
 ) -> Path:
-    """Carpeta lista para ``kaggle kernels push``: notebook + kernel-metadata.json."""
+    """Folder ready for ``kaggle kernels push``: notebook + kernel-metadata.json."""
     relative, _template, gpu = NOTEBOOKS[which]
     slug = _slug(which, session)
     folder = out_root / slug
@@ -329,8 +329,8 @@ def cmd_push(args: argparse.Namespace) -> int:
             state = _status_text(kaggle, f"{user}/{previous}")
             if "complete" not in state:
                 raise SystemExit(
-                    f"La sesión anterior ({previous}) no ha terminado: estado '{state}'. "
-                    "Espera (status main --wait) o usa --force."
+                    f"The previous session ({previous}) has not finished: state '{state}'. "
+                    "Wait (status main --wait) or use --force."
                 )
     config = {}
     if args.session_hours:
@@ -338,7 +338,7 @@ def cmd_push(args: argparse.Namespace) -> int:
     if args.workers:
         config["RAM_WORKERS"] = str(args.workers)
     folder = build_kernel_dir(args.which, user, session=session, config=config)
-    print("carpeta del kernel:", folder)
+    print("kernel folder:", folder)
     if args.dry_run:
         print((folder / "kernel-metadata.json").read_text())
         return 0
@@ -346,7 +346,7 @@ def cmd_push(args: argparse.Namespace) -> int:
     if NOTEBOOKS[args.which][2]:
         pushed = _run([*command, "--accelerator", ACCELERATOR], check=False, capture=True)
         if pushed.returncode != 0 and "accelerator" in (pushed.stderr + pushed.stdout).lower():
-            print("Tu CLI no acepta --accelerator; se usa machine_shape del metadata.")
+            print("Your CLI does not accept --accelerator; machine_shape from metadata is used.")
             pushed = _run(command, check=False, capture=True)
     else:
         pushed = _run(command, check=False, capture=True)
@@ -365,7 +365,7 @@ def cmd_push(args: argparse.Namespace) -> int:
             }
         ]
         _save_registry(registry)
-    print(f"Lanzado: https://www.kaggle.com/code/{user}/{_slug(args.which, session)}")
+    print(f"Launched: https://www.kaggle.com/code/{user}/{_slug(args.which, session)}")
     return 0
 
 
@@ -397,34 +397,34 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 
 def _safe_extract(bundle: tarfile.TarFile, target: Path) -> None:
-    """Extrae sin permitir rutas fuera de ``target`` (también en Python < 3.11.4)."""
+    """Extract without allowing paths outside ``target`` (also on Python < 3.11.4)."""
     try:
         bundle.extractall(target, filter="data")
         return
-    except TypeError:  # pragma: no cover - Python sin filtros de extracción
+    except TypeError:  # pragma: no cover - Python without extraction filters
         pass
     root = target.resolve()
     for member in bundle.getmembers():
         destination = (target / member.name).resolve()
         if root not in destination.parents and destination != root:
-            raise SystemExit(f"ruta insegura en el tar: {member.name}")
-    bundle.extractall(target)  # rutas validadas arriba
+            raise SystemExit(f"unsafe path in the tar: {member.name}")
+    bundle.extractall(target)  # paths validated above
 
 
 def verify_and_extract(folder: Path, *, light: bool) -> dict:
-    """Verifica el SHA-256 de los tar descargados y los extrae en ``folder/runs``."""
+    """Verify the SHA-256 of the downloaded tars and extract them into ``folder/runs``."""
     metas = sorted(folder.rglob("ram_state_meta.json"))
     if not metas:
-        raise SystemExit(f"No hay ram_state_meta.json en {folder}")
+        raise SystemExit(f"No ram_state_meta.json in {folder}")
     meta_path = metas[0]
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     key, sha_key = ("light_tar", "light_sha256") if light else ("state_tar", "state_sha256")
     archive = meta_path.parent / meta[key]
     if not archive.exists():
-        raise SystemExit(f"Falta {archive}")
+        raise SystemExit(f"Missing {archive}")
     digest = _sha256(archive)
     if digest != meta[sha_key]:
-        raise SystemExit(f"SHA-256 no coincide para {archive}: descarga corrupta, repítela")
+        raise SystemExit(f"SHA-256 mismatch for {archive}: corrupt download, repeat it")
     target = folder / "runs"
     target.mkdir(parents=True, exist_ok=True)
     with tarfile.open(archive) as bundle:
@@ -445,7 +445,7 @@ def cmd_download(args: argparse.Namespace) -> int:
     if args.light:
         result = _run([*command, "--file-pattern", LIGHT_PATTERN], check=False, capture=True)
         if result.returncode != 0 and "file-pattern" in (result.stderr + result.stdout):
-            print("Tu CLI no acepta --file-pattern; se descarga todo.")
+            print("Your CLI does not accept --file-pattern; everything is downloaded.")
             result = _run(command, check=False)
     else:
         result = _run(command, check=False)
@@ -458,16 +458,16 @@ def cmd_download(args: argparse.Namespace) -> int:
             print("E0/E1:", json.loads(report.read_text())["status"])
         return 0
     info = verify_and_extract(out, light=args.light)
-    print(f"verificado y extraído en {info['runs']}")
+    print(f"verified and extracted into {info['runs']}")
     progress = info["meta"].get("progress")
     if progress:
-        print("progreso:", json.dumps(progress["by_status"]))
+        print("progress:", json.dumps(progress["by_status"]))
     budget = next(out.rglob("budget.json"), None)
     if budget:
         report = json.loads(budget.read_text())
-        print("presupuesto (h con margen):", report["wall_hours_with_margin_and_reserve"])
-        print("sesiones necesarias:", report.get("sessions_needed"))
-    print("Análisis local:")
+        print("budget (h with margin):", report["wall_hours_with_margin_and_reserve"])
+        print("sessions needed:", report.get("sessions_needed"))
+    print("Local analysis:")
     print(
         f"  uv run python -m ram_experiments.cli analyze --manifest configs/main_manifest.jsonl "
         f"--run-root {info['runs']} --out analysis/main"
@@ -479,44 +479,44 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
 
-    check = sub.add_parser("check", help="CLI, credenciales y huella del código")
+    check = sub.add_parser("check", help="CLI, credentials and code fingerprint")
     check.add_argument("--user")
     check.set_defaults(func=cmd_check)
 
-    build = sub.add_parser("build-code", help="Solo crear energia-2-code.zip (subida por la web)")
+    build = sub.add_parser("build-code", help="Only create energia-2-code.zip (web upload)")
     build.set_defaults(func=cmd_build_code)
 
-    upload = sub.add_parser("upload-code", help="Crear/actualizar el dataset privado del código")
+    upload = sub.add_parser("upload-code", help="Create/update the private code dataset")
     upload.add_argument("--user")
     upload.add_argument("--message", default=None)
     upload.add_argument("--force", action="store_true")
     upload.set_defaults(func=cmd_upload_code)
 
-    push = sub.add_parser("push", help="Subir y ejecutar un notebook (Save & Run All)")
+    push = sub.add_parser("push", help="Upload and run a notebook (Save & Run All)")
     push.add_argument("which", choices=sorted(NOTEBOOKS))
     push.add_argument("--user")
     push.add_argument(
-        "--session", type=int, default=None, help="Solo main (por defecto la siguiente)"
+        "--session", type=int, default=None, help="Only main (defaults to the next one)"
     )
-    push.add_argument("--session-hours", type=float, default=None, help="Límite de sesión (9 o 12)")
+    push.add_argument("--session-hours", type=float, default=None, help="Session limit (9 or 12)")
     push.add_argument("--workers", type=int, default=None)
     push.add_argument("--force", action="store_true")
     push.add_argument("--dry-run", action="store_true")
     push.set_defaults(func=cmd_push)
 
-    status = sub.add_parser("status", help="Estado del último run del notebook")
+    status = sub.add_parser("status", help="State of the notebook's latest run")
     status.add_argument("which", choices=sorted(NOTEBOOKS))
     status.add_argument("--user")
     status.add_argument("--session", type=int, default=None)
     status.add_argument("--wait", action="store_true")
-    status.add_argument("--every", type=float, default=10.0, help="Minutos entre consultas")
+    status.add_argument("--every", type=float, default=10.0, help="Minutes between polls")
     status.set_defaults(func=cmd_status)
 
-    download = sub.add_parser("download", help="Descargar, verificar y extraer resultados")
+    download = sub.add_parser("download", help="Download, verify and extract results")
     download.add_argument("which", choices=sorted(NOTEBOOKS))
     download.add_argument("--user")
     download.add_argument("--session", type=int, default=None)
-    download.add_argument("--light", action="store_true", help="Sin checkpoints (*.pt)")
+    download.add_argument("--light", action="store_true", help="Without checkpoints (*.pt)")
     download.add_argument("--out", default=None)
     download.set_defaults(func=cmd_download)
 

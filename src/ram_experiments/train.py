@@ -57,8 +57,8 @@ from ram_experiments.projection import (
     project_layerwise,
 )
 
-#: cuBLAS solo es determinista con un workspace fijo; debe fijarse antes de crear
-#: el contexto CUDA (https://docs.nvidia.com/cuda/cublas/#results-reproducibility).
+#: cuBLAS is only deterministic with a fixed workspace; it must be set before creating
+#: the CUDA context (https://docs.nvidia.com/cuda/cublas/#results-reproducibility).
 CUBLAS_WORKSPACE_CONFIG = ":4096:8"
 
 
@@ -76,7 +76,7 @@ class TrainResult:
 
 
 def configure_cuda_determinism_env() -> dict[str, Any]:
-    """Fija ``CUBLAS_WORKSPACE_CONFIG`` si aún no existe y dice si llegó a tiempo."""
+    """Set ``CUBLAS_WORKSPACE_CONFIG`` if not set yet and report whether it was in time."""
     previous = os.environ.get("CUBLAS_WORKSPACE_CONFIG")
     os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", CUBLAS_WORKSPACE_CONFIG)
     initialized = bool(torch.cuda.is_available() and torch.cuda.is_initialized())
@@ -101,7 +101,7 @@ def set_determinism(seed: int, tf32: bool = False) -> None:
         torch.backends.cuda.matmul.allow_tf32 = bool(tf32)
     if hasattr(torch.backends, "cudnn"):
         torch.backends.cudnn.allow_tf32 = bool(tf32)
-    # Sin TF32 ni reducciones de precisión en matmul float32 (perfil declarado).
+    # No TF32 and no reduced-precision float32 matmul reductions (declared profile).
     torch.set_float32_matmul_precision("highest" if not tf32 else "high")
     if hasattr(torch, "use_deterministic_algorithms"):
         torch.use_deterministic_algorithms(True, warn_only=True)
@@ -232,7 +232,7 @@ def _project_admm_z(
         torch.as_tensor(array, dtype=weight.dtype, device=weight.device)
         for array, weight in zip(projected_np, shifted, strict=True)
     ]
-    # Se remide la copia realmente devuelta (dtype de entrenamiento), como en §2.
+    # The copy actually returned (training dtype) is remeasured, as in §2.
     record = layerwise_record(
         [tensor.detach().cpu().double().numpy() for tensor in projected], radii
     )
@@ -283,8 +283,8 @@ def train_run(
 
     ``tau_final`` is required for ADMM and PSGD-M; it is normally
     ``alpha * Omega(W_STD_reference)``. ``tau_reference`` is only recorded.
-    ``epoch_callback(record)`` (opcional) recibe una copia de cada registro de época
-    para observabilidad externa (p. ej. PhysicsNeMo/MLflow); no modifica el estado.
+    ``epoch_callback(record)`` (optional) receives a copy of each epoch record for
+    external observability (e.g. PhysicsNeMo/MLflow); it does not modify the state.
     """
     if config.uses_budget and tau_final is None:
         raise ValueError(f"{config.method} requires tau_final")
@@ -317,7 +317,7 @@ def train_run(
     tau0: float | None = None
     start_epoch = 0
     metrics: list[dict[str, Any]] = []
-    # Estado previo a la adaptación de rho en la última época activa (espec. §4).
+    # State prior to the rho adaptation in the last active epoch (spec §4).
     z_old: list[torch.Tensor] | None = None
     u_old: list[torch.Tensor] | None = None
     rho_used = rho
@@ -345,8 +345,8 @@ def train_run(
                 for line in epochs_path.read_text(encoding="utf-8").splitlines()
                 if line.strip()
             ]
-            # Una caída entre escribir la época y guardar el checkpoint dejaría
-            # registros de épocas que se van a repetir: se descartan.
+            # A crash between writing the epoch and saving the checkpoint would leave
+            # records for epochs that will be repeated: they are discarded.
             kept = [record for record in metrics if int(record["epoch"]) <= start_epoch]
             if len(kept) != len(metrics):
                 metrics = kept
@@ -382,7 +382,7 @@ def train_run(
             "z": cpu_list(z),
             "u": cpu_list(u),
             "rho": rho,
-            # Estado antes de la adaptación (para diagnósticos de E3).
+            # State before the adaptation (for E3 diagnostics).
             "z_old": cpu_list(z_old),
             "u_old": cpu_list(u_old),
             "rho_used": rho_used,
@@ -401,14 +401,14 @@ def train_run(
         payload = checkpoint_payload(epoch, complete)
         _atomic_torch_save(payload, checkpoint_path)
         if epoch in config.train.save_epochs or complete:
-            # Copias inmutables en 0,3,8,15,25 (protocolo: checkpoints por época).
+            # Immutable copies at 0,3,8,15,25 (protocol: per-epoch checkpoints).
             target = _snapshot_dir(run_dir) / f"epoch_{epoch:03d}.pt"
             target.parent.mkdir(parents=True, exist_ok=True)
             temporary = target.with_suffix(".pt.tmp")
             temporary.unlink(missing_ok=True)
             try:
-                # Enlace duro: misma copia en disco hasta que checkpoint.pt se reemplace
-                # (os.replace crea otro inodo), así que no ocupa espacio extra.
+                # Hard link: same copy on disk until checkpoint.pt is replaced
+                # (os.replace creates another inode), so it takes no extra space.
                 os.link(checkpoint_path, temporary)
             except OSError:
                 shutil.copyfile(checkpoint_path, temporary)
@@ -426,7 +426,7 @@ def train_run(
         _json_dump(spectra, run_dir / f"spectra_epoch_{epoch:03d}.json")
 
     def save_failure_state(reason: str) -> None:
-        """Estado al fallar, sin sobrescribir el último checkpoint válido."""
+        """State at failure time, without overwriting the last valid checkpoint."""
         payload = checkpoint_payload(
             int(metrics[-1]["epoch"]) if metrics else start_epoch, complete=False
         )
@@ -434,7 +434,7 @@ def train_run(
         payload["state_is_mid_epoch"] = True
         try:
             _atomic_torch_save(payload, run_dir / "failure_state.pt")
-        except Exception as error:  # el fallo original es lo importante
+        except Exception as error:  # the original failure is what matters
             (run_dir / "failure_state_error.txt").write_text(repr(error), encoding="utf-8")
 
     if start_epoch == 0:
@@ -474,8 +474,9 @@ def train_run(
             projection_bound_used = 0
 
             if config.method == "PSGD-M" and active:
-                # Entrada de época: medición float64 completa (protocolo E3, "al menos al
-                # inicio/fin de cada fase"); tras cada minibatch basta la cota certificada.
+                # Epoch entry: full float64 measurement (protocol E3, "at least at the
+                # start/end of each phase"); after each minibatch the certified bound
+                # is enough.
                 record = _project_weights_in_place(
                     model, float(phase.tau), policy, measurement="exact"
                 )
@@ -486,7 +487,7 @@ def train_run(
                     raise NumericalFailure(f"PSGD-M entry projection infeasible: {record}")
 
             model.train()
-            # Acumuladores en el dispositivo: una sola sincronización por paso.
+            # Accumulators on the device: a single synchronization per step.
             sums = torch.zeros(5, dtype=torch.float64, device=torch_device)
             zero = torch.zeros((), dtype=torch.float64, device=torch_device)
             running_total = 0
@@ -523,7 +524,7 @@ def train_run(
                         (logits.argmax(dim=1) == targets).sum().double(),
                     ]
                 )
-                # Comprobación de finitud por minibatch (tabla de fallos): 1 sync/paso.
+                # Per-minibatch finiteness check (failure table): 1 sync/step.
                 _check_finite(float(step_stats[0].cpu()), "training loss")
                 loss.backward()
                 optimizer.step()
@@ -691,7 +692,7 @@ def train_run(
             if epoch_callback is not None:
                 try:
                     epoch_callback(dict(record))
-                except Exception as error:  # la observabilidad no detiene runs
+                except Exception as error:  # observability must not stop runs
                     record_note = {"epoch": epoch, "callback_error": repr(error)}
                     with (run_dir / "callback_errors.jsonl").open("a", encoding="utf-8") as fh:
                         fh.write(json.dumps(record_note) + "\n")

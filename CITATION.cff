@@ -1,10 +1,10 @@
 cff-version: 1.2.0
-message: "Si usas este código, cita el artículo y este repositorio."
+message: "If you use this code, cite the article and this repository."
 title: "RAM Graph Energy: code and data to reproduce the figures and tables"
 abstract: >-
-  Código, configuraciones y métricas agregadas para reproducir las figuras y tablas de
+  Code, configurations, and aggregated metrics to reproduce the figures and tables of
   Graph Energy Bounds and Global Nuclear-Norm Budgets in Fully Connected Neural Networks
-  (protocolo RAM-2026-10-13-v1).
+  (protocol RAM-2026-10-13-v1).
 type: software
 version: 1.0.0
 license: MIT

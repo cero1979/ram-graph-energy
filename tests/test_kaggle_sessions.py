@@ -1,4 +1,4 @@
-"""Sesiones encadenadas (Kaggle T4 x2): dependencias, estado, notebooks y operador."""
+"""Chained sessions (Kaggle T4 x2): dependencies, state, notebooks and operator."""
 
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ def _write_data(folder: Path) -> None:
 
 
 def _chain_manifest(tmp_path: Path) -> Path:
-    """STD, ADMM (padre) y su continuación 25 -> 100 en 3L (más rápido que el 9L real)."""
+    """STD, ADMM (parent) and its 25 -> 100 continuation on 3L (faster than the real 9L)."""
     from ram_experiments.manifest import _base_config
 
     common = {"dataset": "mnist", "architecture": "3L", "seed": 42}
@@ -86,7 +86,7 @@ def test_continuation_trains_parent_first_and_starts_at_epoch_25(tmp_path: Path)
         run_root=tmp_path / "runs",
         data_dir=tmp_path / "data",
         device="cpu",
-        order="cost",  # la continuación (más cara) va primero y arrastra a sus dependencias
+        order="cost",  # the continuation (most expensive) goes first and pulls in its dependencies
     )
     assert summary["runs"][0]["run_id"].startswith("E4-")
     report = progress_report(manifest, tmp_path / "runs")
@@ -109,13 +109,13 @@ def test_continuation_waits_while_another_worker_owns_the_parent(tmp_path: Path)
     )
     claims = tmp_path / "claims"
     claims.mkdir()
-    # Reserva viva de "otro worker" (este mismo proceso, así que su PID existe).
+    # Live claim by "another worker" (this very process, so its PID exists).
     held = _try_claim(claims, parent.run_id())
     assert held is not None
     continuation = next(run for run in read_manifest(manifest) if run.parent_run_id)
     summary = execute_manifest(
         manifest,
-        stages={"E4"},  # solo la continuación; el padre sigue en el manifiesto completo
+        stages={"E4"},  # only the continuation; the parent stays in the full manifest
         run_root=tmp_path / "runs",
         data_dir=tmp_path / "data",
         device="cpu",
@@ -167,7 +167,7 @@ def test_pack_restore_roundtrip_preserves_hardlinks_and_checks_code(tmp_path: Pa
     (tmp_path / "runs" / ".claims" / "x.claim").write_text("{}")
     meta = pack_state(tmp_path / "runs", tmp_path / "out", session=3)
     assert meta["session"] == 3 and meta["code_fingerprint"] == code_fingerprint()
-    # El tar no duplica el enlace duro (≈ 1 copia de 4 KiB, no 2).
+    # The tar does not duplicate the hard link (≈ 1 copy of 4 KiB, not 2).
     assert meta["state_bytes"] < 4096 * 2 + 10 * 1024
     restored = restore_state([tmp_path / "out"], tmp_path / "restored")
     assert restored["restored"] and restored["session"] == 3
@@ -177,7 +177,7 @@ def test_pack_restore_roundtrip_preserves_hardlinks_and_checks_code(tmp_path: Pa
         == os.stat(target / "checkpoints" / "epoch_025.pt").st_ino
     )
     assert not (tmp_path / "restored" / ".claims").exists()
-    # Código distinto: la restauración se niega (los run_id no coincidirían).
+    # Different code: the restore refuses (the run_ids would not match).
     meta_path = tmp_path / "out" / "ram_state_meta.json"
     payload = json.loads(meta_path.read_text())
     payload["code_fingerprint"] = "other"
@@ -223,7 +223,7 @@ def test_committed_notebooks_match_the_generator():
     generator = _load_script("make_kaggle_notebooks")
     for relative, notebook in generator.notebooks().items():
         committed = json.loads((ROOT / "kaggle" / relative).read_text(encoding="utf-8"))
-        assert committed == json.loads(json.dumps(notebook)), f"regenera {relative}"
+        assert committed == json.loads(json.dumps(notebook)), f"regenerate {relative}"
         source = "\n".join(
             "".join(cell["source"]) for cell in notebook["cells"] if cell["cell_type"] == "code"
         )

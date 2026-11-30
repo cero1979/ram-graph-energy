@@ -121,8 +121,8 @@ def _prepare_continuation(run: RunConfig, runs: list[RunConfig], run_root: Path)
     parent = _find_parent(run, runs)
     parent_dir = run_root / parent.stage / parent.run_id()
     parent_checkpoint = parent_dir / "checkpoint.pt"
-    # Solo un padre COMPLETO (época 25 con final.pt): un checkpoint intermedio haría que
-    # la continuación incluyera épocas que pertenecen al padre.
+    # Only a COMPLETE parent (epoch 25 with final.pt): an intermediate checkpoint would
+    # make the continuation include epochs that belong to the parent.
     if not _is_complete(parent_dir) or not parent_checkpoint.exists():
         raise FileNotFoundError(
             f"parent {parent.run_id()} is not complete; it must finish epoch 25 first"
@@ -135,14 +135,14 @@ def _prepare_continuation(run: RunConfig, runs: list[RunConfig], run_root: Path)
 
 
 def _pid_alive(pid: int | None) -> bool:
-    """¿Sigue vivo el proceso? Sin efectos secundarios en ningún sistema.
+    """Is the process still alive? No side effects on any system.
 
-    En Windows ``os.kill(pid, 0)`` no sondea: 0 es ``CTRL_C_EVENT`` y enviaría Ctrl+C al
-    grupo de procesos (interrumpiría a los workers). Allí se usa la API de procesos.
+    On Windows ``os.kill(pid, 0)`` does not probe: 0 is ``CTRL_C_EVENT`` and would send
+    Ctrl+C to the process group (interrupting the workers). The process API is used there.
     """
     if not pid:
         return False
-    if os.name == "nt":  # pragma: no cover - solo en Windows
+    if os.name == "nt":  # pragma: no cover - Windows only
         import ctypes
 
         kernel32 = ctypes.windll.kernel32
@@ -166,10 +166,10 @@ def _pid_alive(pid: int | None) -> bool:
 
 
 def _try_claim(claim_dir: Path, run_id: str) -> Path | None:
-    """Reserva atómica de un run entre workers de la misma máquina/contenedor.
+    """Atomic claim of a run among workers on the same machine/container.
 
-    Implementa "si está corriendo, no lo dupliques" (protocolo, identidad y
-    reanudación). Una reserva de un proceso muerto en este mismo host se recupera.
+    Implements "if it is running, do not duplicate it" (protocol, identity and
+    resume). A claim from a dead process on this same host is recovered.
     """
     claim_dir.mkdir(parents=True, exist_ok=True)
     path = claim_dir / f"{run_id}.claim"
@@ -198,14 +198,14 @@ def _release_claim(path: Path | None) -> None:
 
 
 class ReferenceBusy(RuntimeError):
-    """La referencia STD (o el padre) la está entrenando otro worker."""
+    """The STD reference (or the parent) is being trained by another worker."""
 
 
 class TimeBudgetExhausted(RuntimeError):
-    """Una dependencia quedó a medias por el presupuesto de la sesión."""
+    """A dependency was left unfinished because of the session budget."""
 
 
-#: Estados que el protocolo manda no repetir automáticamente (tabla de fallos).
+#: Statuses that the protocol mandates not to repeat automatically (failure table).
 TERMINAL_FAILURES = frozenset({"numerical_failure", "resource_failure"})
 
 
@@ -219,17 +219,17 @@ def _previous_status(run_dir: Path) -> str | None:
         return None
 
 
-#: Peso relativo por método para ordenar la cola (el más largo primero).
+#: Relative weight per method to order the queue (longest first).
 COST_WEIGHTS = {"PSGD-M": 8.0, "NUC": 5.0, "SN": 1.3, "ADMM": 1.1, "WD": 1.1, "STD": 1.0}
 ARCH_WEIGHTS = {"3L": 1.0, "6L": 1.1, "9L": 1.25}
 
 
 def interleave_by_method(runs: list[RunConfig]) -> list[RunConfig]:
-    """Reparte los métodos por turnos (cada grupo en su orden) para mezclar recursos.
+    """Distribute the methods round-robin (each group in its order) to mix resources.
 
-    PSGD-M carga la CPU (proyección por minibatch) y NUC la GPU (SVD de la
-    penalización): alternarlos mantiene ocupados ambos a la vez en vez de agotar
-    primero uno y luego el otro.
+    PSGD-M loads the CPU (per-minibatch projection) and NUC the GPU (SVD of the
+    penalty): alternating them keeps both busy at once instead of exhausting one
+    first and then the other.
     """
     groups: dict[str, list[RunConfig]] = {}
     for run in runs:
@@ -244,13 +244,13 @@ def interleave_by_method(runs: list[RunConfig]) -> list[RunConfig]:
 
 
 def estimated_cost(run: RunConfig) -> float:
-    """Costo relativo aproximado para ordenar la cola; no afecta a los resultados."""
+    """Approximate relative cost to order the queue; does not affect the results."""
     epochs = run.train.epochs - (25 if run.parent_run_id is not None else 0)
     return COST_WEIGHTS.get(run.method, 1.0) * ARCH_WEIGHTS.get(run.architecture, 1.0) * epochs
 
 
 def fingerprint_report(runs: list[RunConfig]) -> dict[str, Any]:
-    """Compara la huella de cada run del manifiesto con las fuentes actuales."""
+    """Compare the fingerprint of each manifest run with the current sources."""
     current = code_fingerprint()
     recorded = sorted({run.code_fingerprint for run in runs})
     mismatched = [run.run_id() for run in runs if run.code_fingerprint != current]
@@ -305,8 +305,8 @@ def _run_single(
         return outcome("reused")
     previous = _previous_status(run_dir)
     if previous in TERMINAL_FAILURES and not retry_failed:
-        # Protocolo: un fallo numérico o de recursos se registra y no se repite en
-        # silencio (un reintento diagnóstico es otra decisión, con --retry-failed).
+        # Protocol: a numerical or resource failure is recorded and not silently
+        # repeated (a diagnostic retry is a separate decision, with --retry-failed).
         return outcome("skipped_previous_failure", f"previous status: {previous}")
 
     def ensure_complete(dependency: RunConfig) -> Path:
@@ -358,7 +358,7 @@ def _run_single(
             _prepare_continuation(run, runs, run_root)
             parent_config = _read_json(parent_dir / "config.json")
             tau_final = float(parent_config["tau_final"])
-            # Una continuación siempre parte del checkpoint del padre (época 25).
+            # A continuation always starts from the parent's checkpoint (epoch 25).
             resume = True
         else:
             reference_spec = _find_std_reference(run, runs)
@@ -446,8 +446,8 @@ def execute_manifest(
     if total_shards > 1:
         runs = shard_manifest(runs, shard, total_shards)
     if order in {"cost", "mixed"}:
-        # El más largo primero (LPT): reduce el tiempo ocioso al final de la sesión.
-        # El orden no cambia resultados: cada run es determinista por su semilla.
+        # Longest first (LPT): reduces idle time at the end of the session.
+        # The order does not change results: each run is deterministic by its seed.
         runs = sorted(runs, key=lambda item: (-estimated_cost(item), item.run_id()))
         if order == "mixed":
             runs = interleave_by_method(runs)
@@ -571,7 +571,7 @@ def execute_manifest(
         queue.extend(deferred)
         deferred_rounds += 1
         if not progressed:
-            # Solo quedan runs cuya referencia entrena otro worker: esperar y reintentar.
+            # Only runs whose reference another worker is training remain: wait and retry.
             if max_seconds is not None and time.monotonic() - session_started >= max_seconds:
                 for run in queue:
                     outcomes.append(outcome_for(run, "not_started_time_budget"))

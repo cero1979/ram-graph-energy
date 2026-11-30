@@ -1,18 +1,18 @@
 """Exact joint nuclear-norm projection and related spectral operations.
 
-Dos perfiles numéricos declarados (forman parte del ``config_hash``):
+Two declared numerical profiles (they are part of the ``config_hash``):
 
-* ``float64`` (referencia de la especificación §2): SVD y reconstrucción en float64
-  con NumPy/LAPACK; se remide en float64 cada copia devuelta.
-* ``float32`` (enmienda 2026-10-30, perfil por defecto): SVD y reconstrucción en
-  float32 con PyTorch/LAPACK en CPU; el umbral se acumula en float64. Tras cada
-  minibatch se registra una **cota superior certificada en float64** de Omega de la
-  copia devuelta (sin una segunda SVD); si la cota no basta, se mide exactamente en
-  float64. En la entrada de cada época activa, en el paso Z de ADMM y en la
-  proyección final se mide siempre exactamente en float64.
+* ``float64`` (specification §2 reference): SVD and reconstruction in float64 with
+  NumPy/LAPACK; every returned copy is remeasured in float64.
+* ``float32`` (amendment 2026-10-30, default profile): SVD and reconstruction in
+  float32 with PyTorch/LAPACK on CPU; the threshold is accumulated in float64.
+  After each minibatch a **certified float64 upper bound** of Omega of the returned
+  copy is recorded (without a second SVD); if the bound is not enough, it is
+  measured exactly in float64. At the entry of each active epoch, in the ADMM Z
+  step and in the final projection it is always measured exactly in float64.
 
-En ambos casos es una aproximación de punto flotante a la proyección exacta, no una
-prueba con cotas rigurosas de redondeo. Cada llamada devuelve un registro trazable.
+In both cases it is a floating-point approximation of the exact projection, not a
+proof with rigorous rounding bounds. Every call returns a traceable record.
 """
 
 from __future__ import annotations
@@ -29,10 +29,10 @@ from ram_experiments.config import feasibility_tolerance
 
 
 class ProjectionError(RuntimeError):
-    """SVD no convergente o entrada no finita.
+    """Non-convergent SVD or non-finite input.
 
-    Nunca se sustituye por ceros, ruido ni la entrada sin proyectar: el bucle de
-    entrenamiento la registra como ``numerical_failure`` (protocolo, tabla de fallos).
+    Never replaced by zeros, noise or the unprojected input: the training loop
+    records it as a ``numerical_failure`` (protocol, failure table).
     """
 
 
@@ -40,10 +40,10 @@ class ProjectionError(RuntimeError):
 class ProjectionPolicy:
     """Numerical policy for the projection step.
 
-    Solo se implementa la proyección en CPU (``device="cpu"``); ``dtype`` es
-    ``"float64"`` (referencia) o ``"float32"``. Otro dispositivo sería un perfil
-    numérico distinto que este código no ejecuta, así que se rechaza en lugar de
-    registrarse con una etiqueta falsa.
+    Only the CPU projection is implemented (``device="cpu"``); ``dtype`` is
+    ``"float64"`` (reference) or ``"float32"``. Another device would be a different
+    numerical profile that this code does not execute, so it is rejected instead of
+    being recorded under a false label.
     """
 
     device: str = "cpu"
@@ -53,18 +53,18 @@ class ProjectionPolicy:
 
 
 def _checked_svd(matrix: np.ndarray, *, compute_uv: bool = True, dtype: Any = np.float64) -> Any:
-    """SVD económica con todos los valores singulares y errores trazables."""
+    """Economy SVD with all singular values and traceable errors."""
     array = np.asarray(matrix, dtype=dtype)
     if not np.all(np.isfinite(array)):
         raise ProjectionError(f"non-finite entries in a matrix of shape {array.shape}")
     try:
         return np.linalg.svd(array, full_matrices=False, compute_uv=compute_uv)
-    except np.linalg.LinAlgError as error:  # pragma: no cover - depende de LAPACK
+    except np.linalg.LinAlgError as error:  # pragma: no cover - depends on LAPACK
         raise ProjectionError(f"SVD did not converge for shape {array.shape}: {error}") from error
 
 
 def _omega_checked(matrices: Sequence[np.ndarray]) -> float:
-    """``Omega`` en float64 con la misma política de errores que la proyección."""
+    """``Omega`` in float64 with the same error policy as the projection."""
     return float(2.0 * sum(float(_checked_svd(m, compute_uv=False).sum()) for m in matrices))
 
 
@@ -121,9 +121,10 @@ def _validate_policy(
 def _project_joint_float64(
     matrices: Sequence[np.ndarray], tau: float
 ) -> tuple[list[np.ndarray], dict[str, Any]]:
-    """Paso central en float64: SVD completa, umbral común, reconstrucción.
+    """Core float64 step: full SVD, common threshold, reconstruction.
 
-    No mide la salida; quien llama decide en qué dtype se mide lo devuelto.
+    Does not measure the output; the caller decides in which dtype the returned
+    value is measured.
     """
     singular_values = []
     decompositions = []
@@ -151,7 +152,7 @@ def _project_joint_float64(
         "threshold_t": float(threshold),
         "threshold_convention": "t = 2*nu/rho for objective (1/2)||Z-Y||^2",
         "mode": mode,
-        # Mismos valores singulares usados para el umbral: no hace falta otra SVD.
+        # Same singular values used for the threshold: no second SVD is needed.
         "omega_before": float(2.0 * concatenated.sum()),
         "n_singular_values": int(concatenated.size),
     }
@@ -181,8 +182,8 @@ def project_joint(
 
     The singular vectors are retained; only the concatenated singular values are
     projected. The output is a new list of float64 arrays and never mutates the
-    input. The returned float64 matrices are remeasured in float64. Es la
-    implementación de referencia de E0; el perfil float32 usa
+    input. The returned float64 matrices are remeasured in float64. This is the
+    E0 reference implementation; the float32 profile uses
     :func:`project_joint_torch`.
     """
     policy = policy or ProjectionPolicy()
@@ -208,7 +209,7 @@ def project_joint(
     return projected, record
 
 
-# --- Perfil float32 ------------------------------------------------------------
+# --- float32 profile -------------------------------------------------------------
 
 
 def _torch_svd(matrix: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
@@ -225,11 +226,11 @@ def _torch_svd(matrix: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.
 def _project_joint_torch_core(
     inputs: Sequence[torch.Tensor], tau: float
 ) -> tuple[list[torch.Tensor], list[tuple[torch.Tensor, torch.Tensor, torch.Tensor]], dict]:
-    """SVD y reconstrucción en el dtype de ``inputs``; umbral acumulado en float64.
+    """SVD and reconstruction in the dtype of ``inputs``; threshold accumulated in float64.
 
-    Devuelve las salidas, los factores ``(Q, c, Vh)`` realmente usados (``c`` son
-    los valores singulares recortados en el dtype de trabajo; en el interior, los
-    originales) y el registro base.
+    Returns the outputs, the ``(Q, c, Vh)`` factors actually used (``c`` are the
+    clipped singular values in the working dtype; in the interior case, the
+    originals) and the base record.
     """
     factors = [_torch_svd(matrix) for matrix in inputs]
     sigma64 = np.concatenate([s.detach().double().numpy() for _, s, _ in factors])
@@ -261,7 +262,7 @@ def _project_joint_torch_core(
     return outputs, used, core
 
 
-#: Holgura para el redondeo float64 al evaluar la cota (relativa y absoluta).
+#: Slack for float64 rounding when evaluating the bound (relative and absolute).
 BOUND_SLACK = 1e-12
 
 
@@ -269,18 +270,18 @@ def omega_upper_bound(
     returned: Sequence[torch.Tensor],
     factors: Sequence[tuple[torch.Tensor, torch.Tensor, torch.Tensor]],
 ) -> float:
-    """Cota superior de ``Omega`` de las matrices devueltas, evaluada en float64.
+    """Upper bound of ``Omega`` of the returned matrices, evaluated in float64.
 
-    Para cada capa, con ``Zhat = Q diag(c) Vh`` reconstruida en float64 desde los
-    factores realmente usados y ``d = min(m, n)``:
+    For each layer, with ``Zhat = Q diag(c) Vh`` reconstructed in float64 from the
+    factors actually used and ``d = min(m, n)``:
 
     ``||Z||_* <= ||Zhat||_* + ||Z - Zhat||_* <= sum_i c_i ||q_i|| ||v_i||
     + sqrt(d) ||Z - Zhat||_F``
 
-    (desigualdad triangular sobre los términos de rango uno y
-    ``||M||_* <= sqrt(rank M) ||M||_F``). No supone ortogonalidad exacta de los
-    factores float32 ni necesita otra SVD. Se añade una holgura ``BOUND_SLACK`` por
-    el redondeo de la propia evaluación en float64.
+    (triangle inequality over the rank-one terms and
+    ``||M||_* <= sqrt(rank M) ||M||_F``). It does not assume exact orthogonality of
+    the float32 factors nor needs another SVD. A ``BOUND_SLACK`` slack is added for
+    the rounding of the float64 evaluation itself.
     """
     total = 0.0
     for matrix, (q, c, vh) in zip(returned, factors, strict=True):
@@ -308,19 +309,19 @@ def project_joint_torch(
     policy: ProjectionPolicy | None = None,
     measurement: str = "exact",
 ) -> tuple[list[torch.Tensor], dict[str, Any]]:
-    """Proyección conjunta para tensores de entrenamiento (perfil float32 o float64).
+    """Joint projection for training tensors (float32 or float64 profile).
 
-    * ``float64``: especificación §2 tal cual: cálculo en float64, conversión al
-      dtype de entrenamiento y **remedición en float64 de la copia devuelta**.
-    * ``float32``: SVD y reconstrucción en float32 (umbral en float64). Con
-      ``measurement="exact"`` se mide Omega de la copia devuelta en float64; con
-      ``measurement="bound"`` se usa :func:`omega_upper_bound` y, solo si la cota
-      supera la tolerancia, se mide exactamente.
+    * ``float64``: specification §2 as is: computation in float64, conversion to
+      the training dtype and **float64 remeasurement of the returned copy**.
+    * ``float32``: SVD and reconstruction in float32 (threshold in float64). With
+      ``measurement="exact"`` Omega of the returned copy is measured in float64;
+      with ``measurement="bound"`` :func:`omega_upper_bound` is used and, only if
+      the bound exceeds the tolerance, it is measured exactly.
 
-    Si la copia devuelta excede la tolerancia de factibilidad, se repite una vez el
-    cálculo (sin ruido) con un radio más conservador y se registran la corrección y
-    la distancia a la primera salida. Si la violación persiste, ``feasible`` queda
-    en ``False`` y quien llama declara el fallo.
+    If the returned copy exceeds the feasibility tolerance, the computation is
+    repeated once (without noise) with a more conservative radius and the
+    correction and the distance to the first output are recorded. If the violation
+    persists, ``feasible`` stays ``False`` and the caller declares the failure.
     """
     policy = policy or ProjectionPolicy()
     _validate_policy(policy)
@@ -407,7 +408,7 @@ def project_joint_torch(
 def _project_joint_torch_float64(
     references: list[torch.Tensor], tau: float, policy: ProjectionPolicy
 ) -> tuple[list[torch.Tensor], dict[str, Any]]:
-    """Perfil float64 de referencia (especificación §2), sin cambios de algoritmo."""
+    """Reference float64 profile (specification §2), no algorithm changes."""
     original_dtypes = [tensor.dtype for tensor in references]
     original_devices = [tensor.device for tensor in references]
     inputs = [
@@ -424,8 +425,8 @@ def _project_joint_torch_float64(
         ]
         returned = [tensor.detach().to("cpu", torch.float64).numpy() for tensor in outputs]
         if core["mode"] == "interior":
-            # Se devuelve la entrada sin reconstruir; float32 -> float64 -> float32 es
-            # exacto, así que su Omega es el de los mismos valores singulares.
+            # The input is returned without reconstruction; float32 -> float64 ->
+            # float32 is exact, so its Omega is that of the same singular values.
             omega_returned = core["omega_before"]
         else:
             omega_returned = _omega_checked(returned)
@@ -488,8 +489,8 @@ def project_layerwise(
 ) -> tuple[list[np.ndarray], dict[str, Any]]:
     """Project each layer onto its own nuclear-norm ball ``||Z_l||_* <= r_l``.
 
-    ``dtype`` sigue el perfil numérico (SVD y reconstrucción); el umbral se acumula
-    en float64 y la factibilidad se mide siempre en float64.
+    ``dtype`` follows the numerical profile (SVD and reconstruction); the threshold
+    is accumulated in float64 and feasibility is always measured in float64.
     """
     working = np.dtype(dtype)
     matrices = [np.asarray(weight, dtype=working) for weight in weights]
@@ -510,7 +511,7 @@ def project_layerwise(
 
 
 def layerwise_record(matrices: Sequence[np.ndarray], radii: Sequence[float]) -> dict[str, Any]:
-    """Mide la factibilidad global y por capa de ``prod_l {||Z_l||_* <= r_l}``."""
+    """Measure global and per-layer feasibility of ``prod_l {||Z_l||_* <= r_l}``."""
     nuclear = [float(_checked_svd(z, compute_uv=False).sum()) for z in matrices]
     tau = 2.0 * float(sum(radii))
     raw_violation = max(2.0 * sum(nuclear) - tau, 0.0)
@@ -538,10 +539,10 @@ def allocation_proportions(
     reference_weights: Sequence[np.ndarray],
     mode: str = "weights",
 ) -> tuple[list[float], bool]:
-    """Proporciones ``q_l`` de E4 y si se usó el caso degenerado ``q_l = 1/m``.
+    """E4 proportions ``q_l`` and whether the degenerate case ``q_l = 1/m`` was used.
 
-    Especificación §5: si la referencia es enteramente cero se usa ``1/m`` **y se
-    registra**; por eso se devuelve la bandera junto con las proporciones.
+    Specification §5: if the reference is entirely zero, ``1/m`` is used **and it
+    is recorded**; that is why the flag is returned alongside the proportions.
     """
     matrices = [np.asarray(weight, dtype=np.float64) for weight in reference_weights]
     if not matrices:
@@ -575,19 +576,19 @@ def allocate_radii(
     return [float(value * (tau / 2.0)) for value in proportions]
 
 
-#: Dónde/cómo se calcula la SVD de la penalización NUC (perfil numérico declarado).
-#: "train": ``svdvals`` en el dispositivo de entrenamiento (por defecto); "cpu": la matriz
-#: se copia a CPU con ``.to("cpu")`` (diferenciable: el gradiente vuelve a la GPU);
-#: "cuda-gesvd"/"cuda-gesvdj": driver de cuSOLVER explícito en GPU.
+#: Where/how the SVD of the NUC penalty is computed (declared numerical profile).
+#: "train": ``svdvals`` on the training device (default); "cpu": the matrix is
+#: copied to CPU with ``.to("cpu")`` (differentiable: the gradient flows back to the GPU);
+#: "cuda-gesvd"/"cuda-gesvdj": explicit cuSOLVER driver on GPU.
 NUC_SVD_BACKENDS: tuple[str, ...] = ("train", "cpu", "cuda-gesvd", "cuda-gesvdj")
 
 
 def nuclear_norm_torch(matrix: torch.Tensor, backend: str = "train") -> torch.Tensor:
     """Differentiable nuclear norm for the NUC objective (autograd preserved).
 
-    Todas las variantes calculan la misma cantidad y el mismo gradiente
-    ``U V^T`` (salvo redondeo); solo cambia dónde corre la SVD. El resultado vuelve
-    al dispositivo de ``matrix``.
+    All variants compute the same quantity and the same gradient ``U V^T`` (up to
+    rounding); only where the SVD runs changes. The result returns to the device
+    of ``matrix``.
     """
     if backend == "train":
         return torch.linalg.svdvals(matrix).sum()

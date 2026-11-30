@@ -1,86 +1,86 @@
-# Kaggle (GPU T4 x2, float32) — guía paso a paso
+# Kaggle (GPU T4 x2, float32) — step-by-step guide
 
-Protocolo `RAM-2026-10-13-v1`, perfil `float32-train_float32-cpu-projection`.
+Protocol `RAM-2026-10-13-v1`, profile `float32-train_float32-cpu-projection`.
 
 ```text
- Tu PC                                Kaggle
- ─────                                ──────
- upload-code ──► dataset privado energia-2-code (el código + manifiestos congelados)
- push e0     ──► 01 E0/E1 (CPU, no gasta cuota GPU)           ─► download e0
- push pilot  ──► 02 piloto, T4 x2 (36 runs, ~30–60 min)        ─► download pilot  (horas y sesiones)
- push main   ──► 03 sesión s01, T4 x2 (hasta ~8 h)             ─┐
- push main   ──► 03 sesión s02 (adjunta la salida de s01)      ─┤ … hasta "BENCHMARK TERMINADO"
- push main   ──► 03 sesión s03 (adjunta la salida de s02)      ─┘
- download main ◄─ resultados de la última sesión (verificados con SHA-256)
+ Your PC                              Kaggle
+ ───────                              ──────
+ upload-code ──► private dataset energia-2-code (the code + frozen manifests)
+ push e0     ──► 01 E0/E1 (CPU, uses no GPU quota)             ─► download e0
+ push pilot  ──► 02 pilot, T4 x2 (36 runs, ~30–60 min)         ─► download pilot  (hours and sessions)
+ push main   ──► 03 session s01, T4 x2 (up to ~8 h)            ─┐
+ push main   ──► 03 session s02 (attaches the output of s01)   ─┤ … until "BENCHMARK FINISHED"
+ push main   ──► 03 session s03 (attaches the output of s02)   ─┘
+ download main ◄─ results of the last session (SHA-256 verified)
 ```
 
-## Cómo usa las dos GPUs
+## How it uses the two GPUs
 
-Cada sesión lanza **4 workers independientes, 2 por GPU** (`scripts/run_parallel.py`),
-que toman runs de una **cola compartida** con reservas atómicas: ningún run se entrena
-dos veces y los workers rápidos siguen tomando trabajo. Primero van las 30 referencias
-STD y después el resto, del más largo al más corto. E2 y E4 van en la misma cola; las
-dependencias (STD de cada τ, padre ADMM de cada continuación 25→100) se resuelven solas.
+Each session launches **4 independent workers, 2 per GPU** (`scripts/run_parallel.py`),
+which take runs from a **shared queue** with atomic claims: no run is trained
+twice and fast workers keep taking work. The 30 STD references go first and then the
+rest, from longest to shortest. E2 and E4 go in the same queue; the dependencies
+(STD for each τ, parent ADMM for each 25→100 continuation) resolve on their own.
 
-No es `DataParallel` ni DDP: cada run conserva batch 64, su semilla, el orden de
-minibatches y el perfil float32. Por eso el resultado de un run no depende de la GPU,
-del worker ni de en qué sesión se cortó (probado: runs cortados y reanudados dan
-`final.pt` idénticos bit a bit a una corrida sin cortes).
+It is not `DataParallel` or DDP: each run keeps batch 64, its seed, the minibatch
+order and the float32 profile. That is why the result of a run does not depend on the GPU,
+the worker or the session in which it was interrupted (tested: interrupted and resumed runs
+yield `final.pt` bit-for-bit identical to an uninterrupted run).
 
-## Cuánto tarda
+## How long it takes
 
-Estimación antes del piloto, con 4 workers en T4 x2: **9–23 h de cómputo (12–30 h con
-el margen del protocolo, +20 % y +10 %), es decir 2–4 sesiones de ~8 h.** El cuello de
-botella no son las GPUs sino la CPU (≈ 4 vCPU): las 1.55 millones de proyecciones de
-PSGD-M se hacen en CPU. La cuota gratuita de GPU es de unas 30 h por semana: si el
-piloto da más, el benchmark se reparte en dos semanas. **El piloto calcula el número
-real** (`download pilot` imprime horas y sesiones).
+Estimate before the pilot, with 4 workers on T4 x2: **9–23 h of compute (12–30 h with
+the protocol margin, +20 % and +10 %), i.e. 2–4 sessions of ~8 h.** The bottleneck
+is not the GPUs but the CPU (≈ 4 vCPU): the 1.55 million PSGD-M projections
+are done on the CPU. The free GPU quota is about 30 h per week: if the
+pilot gives more, the benchmark spreads over two weeks. **The pilot computes the real
+number** (`download pilot` prints hours and sessions).
 
-## 1. Una sola vez: preparar tu PC y tu cuenta
+## 1. Once only: prepare your PC and your account
 
-1. **Cuenta de Kaggle verificada por teléfono** (Settings → Phone verification). Sin eso
-   no hay GPU ni internet en los notebooks.
-2. **CLI de Kaggle** (en WSL/Ubuntu o en Windows, con Python 3.11 o más):
+1. **Phone-verified Kaggle account** (Settings → Phone verification). Without that
+   there is no GPU or internet in the notebooks.
+2. **Kaggle CLI** (on WSL/Ubuntu or on Windows, with Python 3.11 or newer):
    ```bash
    pip install -U kaggle
    ```
-3. **Token de API**: kaggle.com → tu foto → **Settings** → **API** → **Generate New Token**.
-   Guarda el valor en el archivo `~/.kaggle/access_token` (en Windows,
-   `C:\Users\<tu-usuario>\.kaggle\access_token`) o en la variable `KAGGLE_API_TOKEN`.
-   El `kaggle.json` antiguo (`~/.kaggle/kaggle.json`) también funciona.
-4. **El código**: descomprime el zip (o aplica el parche en tu clon) y entra a la carpeta:
+3. **API token**: kaggle.com → your photo → **Settings** → **API** → **Generate New Token**.
+   Save the value in the file `~/.kaggle/access_token` (on Windows,
+   `C:\Users\<your-user>\.kaggle\access_token`) or in the `KAGGLE_API_TOKEN` variable.
+   The old `kaggle.json` (`~/.kaggle/kaggle.json`) also works.
+4. **The code**: unzip the zip (or apply the patch in your clone) and enter the folder:
    ```bash
    cd energia-2
-   python scripts/kaggle_ops.py check --user TU_USUARIO
+   python scripts/kaggle_ops.py check --user YOUR_USERNAME
    ```
-   Debe decir "credenciales OK" y que ambos manifiestos **coinciden** con el código.
-   No hace falta tener PyTorch instalado en tu PC para operar Kaggle.
+   It must say "credentials OK" and that both manifests **match** the code.
+   You do not need PyTorch installed on your PC to operate Kaggle.
 
-## 2. Subir el código (dataset privado)
+## 2. Upload the code (private dataset)
 
 ```bash
 python scripts/kaggle_ops.py upload-code
 ```
 
-Crea el dataset privado `TU_USUARIO/energia-2-code` con `energia-2-code.zip` (código y
-manifiestos congelados, sin datos ni resultados). Kaggle tarda 1–3 minutos en procesarlo.
+Creates the private dataset `YOUR_USERNAME/energia-2-code` with `energia-2-code.zip` (code and
+frozen manifests, no data or results). Kaggle takes 1–3 minutes to process it.
 
-> **No cambies el código durante el benchmark.** Si cambias `src/`, `pyproject.toml` o
-> `uv.lock`, cambia la huella de código: las sesiones siguientes se niegan a restaurar
-> el estado (los `run_id` ya no coincidirían). `upload-code` te lo impide si ya
-> lanzaste sesiones (`--force` solo para empezar de cero).
+> **Do not change the code during the benchmark.** If you change `src/`, `pyproject.toml` or
+> `uv.lock`, the code fingerprint changes: the subsequent sessions refuse to restore
+> the state (the `run_id`s would no longer match). `upload-code` prevents this if you
+> already launched sessions (`--force` only for starting from scratch).
 
-## 3. E0/E1 (puerta obligatoria, CPU)
+## 3. E0/E1 (mandatory gate, CPU)
 
 ```bash
 python scripts/kaggle_ops.py push e0
-python scripts/kaggle_ops.py status e0 --wait     # consulta cada 10 min
-python scripts/kaggle_ops.py download e0          # debe imprimir "E0/E1: passed"
+python scripts/kaggle_ops.py status e0 --wait     # polls every 10 min
+python scripts/kaggle_ops.py download e0          # must print "E0/E1: passed"
 ```
 
-Si no dice `passed`, **no sigas**: el notebook también falla a propósito.
+If it does not say `passed`, **do not continue**: the notebook also fails on purpose.
 
-## 4. Piloto (T4 x2)
+## 4. Pilot (T4 x2)
 
 ```bash
 python scripts/kaggle_ops.py push pilot
@@ -88,106 +88,106 @@ python scripts/kaggle_ops.py status pilot --wait
 python scripts/kaggle_ops.py download pilot
 ```
 
-`download pilot` imprime la tabla del presupuesto (horas por método, rango mínimo–máximo,
-con margen) y **cuántas sesiones** necesita el benchmark. Según el protocolo, ese
-presupuesto se acuerda con los coautores antes de lanzar el benchmark. Los datos (MNIST
-y Fashion-MNIST) se descargan dentro del notebook con internet activado; sus hashes
-quedan en `summary/*_manifest.json`.
+`download pilot` prints the budget table (hours per method, min–max range,
+with margin) and **how many sessions** the benchmark needs. Per the protocol, that
+budget is agreed upon with the coauthors before launching the benchmark. The data (MNIST
+and Fashion-MNIST) are downloaded inside the notebook with internet enabled; their hashes
+are stored in `summary/*_manifest.json`.
 
-## 5. Benchmark: una sesión tras otra
+## 5. Benchmark: one session after another
 
 ```bash
-python scripts/kaggle_ops.py push main            # sesión 1
-python scripts/kaggle_ops.py status main --wait   # espera a que termine (~8–9 h)
-python scripts/kaggle_ops.py push main            # sesión 2: adjunta la salida de la 1
+python scripts/kaggle_ops.py push main            # session 1
+python scripts/kaggle_ops.py status main --wait   # wait for it to finish (~8–9 h)
+python scripts/kaggle_ops.py push main            # session 2: attaches the output of 1
 python scripts/kaggle_ops.py status main --wait
-# … repite hasta que el notebook diga "BENCHMARK TERMINADO"
+# … repeat until the notebook says "BENCHMARK FINISHED"
 ```
 
-Qué hace cada sesión:
+What each session does:
 
-1. Copia el código del dataset y comprueba la huella contra el manifiesto.
-2. Comprueba que hay GPU (si no, se detiene antes de gastar cuota).
-3. Busca la salida de la sesión anterior, **verifica su SHA-256** y restaura todos los
-   runs; los completos se reutilizan y los cortados se reanudan desde su checkpoint.
-4. Entrena hasta `límite − 45 min` (límite por defecto: 9 h).
-5. **Siempre** empaqueta el estado acumulado (`ram_state.tar`, ~7–8 GB al final), un
-   archivo ligero sin checkpoints (`results_light.tar`) y un resumen (`summary/`).
+1. Copies the code from the dataset and checks the fingerprint against the manifest.
+2. Checks that a GPU is present (if not, it stops before spending quota).
+3. Looks for the previous session's output, **verifies its SHA-256** and restores all
+   runs; completed ones are reused and interrupted ones resume from their checkpoint.
+4. Trains until `limit − 45 min` (default limit: 9 h).
+5. **Always** packs the accumulated state (`ram_state.tar`, ~7–8 GB at the end), a
+   lightweight archive without checkpoints (`results_light.tar`) and a summary (`summary/`).
 
-Opciones útiles:
+Useful options:
 
-- Si tu cuenta permite sesiones de 12 h: `push main --session-hours 12`.
-- `push main` se niega si la sesión anterior no terminó (`--force` para saltarlo).
-- No lances dos sesiones `main` a la vez: cada una necesita la salida de la anterior.
-- Un run con `numerical_failure` no se repite automáticamente (protocolo); queda en el
-  informe de fallos.
+- If your account allows 12 h sessions: `push main --session-hours 12`.
+- `push main` refuses if the previous session did not finish (`--force` to skip it).
+- Do not launch two `main` sessions at once: each needs the output of the previous one.
+- A run with `numerical_failure` is not automatically retried (protocol); it stays in
+  the failure report.
 
-Seguimiento: `status main`, o en la web el notebook `energia-2-main-sNN` → **Logs**. Al
-terminar, `summary/progress.json` dice cuántos runs faltan.
+Monitoring: `status main`, or on the web the notebook `energia-2-main-sNN` → **Logs**. When
+done, `summary/progress.json` says how many runs remain.
 
-## 6. Descargar los resultados
+## 6. Download the results
 
 ```bash
-python scripts/kaggle_ops.py download main --light   # sin checkpoints (~100–300 MB)
-python scripts/kaggle_ops.py download main           # todo, con checkpoints (~7–8 GB)
+python scripts/kaggle_ops.py download main --light   # without checkpoints (~100–300 MB)
+python scripts/kaggle_ops.py download main           # everything, with checkpoints (~7–8 GB)
 ```
 
-Descarga la salida de la **última** sesión (contiene todo lo acumulado), verifica el
-SHA-256, extrae los runs en `results/energia-2-main-sNN/runs` e imprime el progreso.
-Con `--light` tienes todas las métricas, espectros, certificados y evaluaciones finales;
-los `.pt` (pesos y checkpoints) solo hacen falta para E5/E6 y para evaluar el test.
+Downloads the output of the **last** session (it contains everything accumulated), verifies
+the SHA-256, extracts the runs into `results/energia-2-main-sNN/runs` and prints the progress.
+With `--light` you have all metrics, spectra, certificates and final evaluations;
+the `.pt` files (weights and checkpoints) are only needed for E5/E6 and for evaluating the test.
 
-Análisis en tu PC:
+Analysis on your PC:
 
 ```bash
 uv run python -m ram_experiments.cli analyze --manifest configs/main_manifest.jsonl \
   --run-root results/energia-2-main-sNN/runs --out analysis/main
 ```
 
-El test se evalúa **una sola vez**, después de congelar la selección por validación
-(`evaluate-test --confirm-frozen`, necesita la descarga completa y los datos en local:
+The test set is evaluated **only once**, after freezing the validation-based selection
+(`evaluate-test --confirm-frozen`, needs the full download and the data locally:
 `prepare-data`).
 
-## 7. Sin CLI: todo desde la web
+## 7. Without the CLI: everything from the web
 
-1. **Código**: `python scripts/kaggle_ops.py build-code` crea
-   `dist/kaggle/code-dataset/energia-2-code.zip`. En kaggle.com → **Datasets** → **New
-   Dataset** → sube ese zip, título `energia-2-code`, privado.
-2. **Cada notebook**: **Create** → **New Notebook** → **File** → **Import Notebook** →
-   elige `kaggle/01_e0_e1/01_e0_e1.ipynb` (o `02_pilot`, `03_main_session`).
-3. Panel derecho → **Settings**: **Accelerator = GPU T4 x2** (E0: None) e
+1. **Code**: `python scripts/kaggle_ops.py build-code` creates
+   `dist/kaggle/code-dataset/energia-2-code.zip`. On kaggle.com → **Datasets** → **New
+   Dataset** → upload that zip, title `energia-2-code`, private.
+2. **Each notebook**: **Create** → **New Notebook** → **File** → **Import Notebook** →
+   choose `kaggle/01_e0_e1/01_e0_e1.ipynb` (or `02_pilot`, `03_main_session`).
+3. Right panel → **Settings**: **Accelerator = GPU T4 x2** (E0: None) and
    **Internet = On**.
 4. **Add Input** → **Datasets** → **Your Datasets** → `energia-2-code`.
-5. Solo sesiones 2, 3…: **Add Input** → **Notebooks** → **Your Work** → la sesión
-   anterior. Cada sesión es un notebook nuevo (copia el anterior con **Copy & Edit**,
-   quita la entrada vieja y añade la salida de la sesión que acaba de terminar).
-6. **Save Version** → **Save & Run All (Commit)**. Puedes cerrar el navegador.
-7. Descarga: abre el notebook → pestaña **Output** → descarga `results_light.tar` (o
-   `ram_state.tar`) y `ram_state_meta.json`.
+5. Sessions 2, 3… only: **Add Input** → **Notebooks** → **Your Work** → the previous
+   session. Each session is a new notebook (copy the previous one with **Copy & Edit**,
+   remove the old input and add the output of the session that just finished).
+6. **Save Version** → **Save & Run All (Commit)**. You can close the browser.
+7. Download: open the notebook → **Output** tab → download `results_light.tar` (or
+   `ram_state.tar`) and `ram_state_meta.json`.
 
-## 8. Problemas frecuentes
+## 8. Common problems
 
-| Síntoma | Causa | Qué hacer |
+| Symptom | Cause | What to do |
 |---|---|---|
-| "No hay GPU" al empezar | Acelerador sin elegir o cuota agotada | Settings → GPU T4 x2; revisa la cuota en tu perfil. |
-| "solo 1 GPU visible" | Te asignaron P100 | Funciona igual pero más lento; para T4 x2 usa `machine_shape`/`--accelerator` (ya lo hace `push`). |
-| "El manifiesto no corresponde a este código" | Cambiaste código sin regenerar manifiestos | Regenera (`manifest --stage pilot/main`), `upload-code`. |
-| "the previous session ran different code" | Subiste otra versión del código a mitad del benchmark | Vuelve a la versión anterior del dataset o empieza de cero. |
-| `SHA-256 mismatch` | Descarga o salida corrupta | Repite `download`; si persiste, la sesión siguiente no restaurará. |
-| La CLI rechaza `--accelerator` | CLI antigua | `pip install -U kaggle` (el script ya reintenta sin ese flag). |
-| Falla `prepare-data` | Servidores de MNIST caídos | Reintenta la sesión, o sube `data/processed` como dataset. |
-| La sesión se cortó sin salida | Se excedió el límite real | Baja `--session-hours` (p. ej. 8.5) y relanza: se pierde solo esa sesión. |
+| "No GPU" at the start | Accelerator not chosen or quota exhausted | Settings → GPU T4 x2; check the quota on your profile. |
+| "only 1 GPU visible" | You were given a P100 | Works the same but slower; for T4 x2 use `machine_shape`/`--accelerator` (`push` already does this). |
+| "The manifest does not correspond to this code" | You changed code without regenerating manifests | Regenerate (`manifest --stage pilot/main`), `upload-code`. |
+| "the previous session ran different code" | You uploaded another code version mid-benchmark | Go back to the previous dataset version or start from scratch. |
+| `SHA-256 mismatch` | Corrupt download or output | Repeat `download`; if it persists, the next session will not restore. |
+| The CLI rejects `--accelerator` | Old CLI | `pip install -U kaggle` (the script already retries without that flag). |
+| `prepare-data` fails | MNIST servers down | Retry the session, or upload `data/processed` as a dataset. |
+| The session was cut off without output | The real limit was exceeded | Lower `--session-hours` (e.g. 8.5) and relaunch: only that session is lost. |
 
-## 9. Reglas que no cambian
+## 9. Rules that do not change
 
-- E0/E1 antes de entrenar; test bloqueado hasta congelar la selección.
-- Semillas 42, 123, 456, 789, 1024; no se descartan semillas ni fallos.
-- Todo el benchmark en una sola plataforma (no mezcles runs de Kaggle y del Legion: E6
-  compara costos en la misma máquina).
-- `environment.json`/`config.json` de cada run registran GPU, CPU, versiones y
-  `concurrent_workers`; los tiempos con 4 workers no son tiempos aislados.
+- E0/E1 before training; test locked until the selection is frozen.
+- Seeds 42, 123, 456, 789, 1024; no seeds or failures are discarded.
+- The whole benchmark on a single platform (do not mix Kaggle and Legion runs: E6
+  compares costs on the same machine).
+- Each run's `environment.json`/`config.json` record GPU, CPU, versions and
+  `concurrent_workers`; timings with 4 workers are not isolated timings.
 
-> Estos notebooks se probaron en una simulación local de Kaggle (misma estructura de
-> `/kaggle/input` y `/kaggle/working`, en CPU): E0, piloto y dos sesiones encadenadas
-> con corte a mitad de un run. Aún no se han ejecutado en Kaggle; la primera ejecución
-> registra el hardware real en `summary/hardware.json`.
+> These notebooks were tested in a local Kaggle simulation (same `/kaggle/input` and
+> `/kaggle/working` structure, on CPU): E0, pilot and two chained sessions
+> with a cut in the middle of a run. They have not yet been executed on Kaggle; the first
+> execution records the real hardware in `summary/hardware.json`.

@@ -1,16 +1,16 @@
-"""Arranque de un worker del benchmark con la corrección de reanudación en CUDA.
+"""Benchmark worker bootstrap with the CUDA-resume fix.
 
-Enmienda 2026-11-01 (docs/ENMIENDA_2026-11-01_reanudacion_cuda.md). Al reanudar,
-``train.py`` carga el checkpoint con ``map_location=<dispositivo>``; en CUDA eso mueve
-también los estados RNG guardados (``torch.ByteTensor`` de CPU) a la GPU, y
-``torch.set_rng_state`` / ``torch.cuda.set_rng_state_all`` los rechazan con
-``TypeError: RNG state must be a torch.ByteTensor``. En CPU no ocurre.
+Amendment 2026-11-01 (docs/ENMIENDA_2026-11-01_reanudacion_cuda.md). On resume,
+``train.py`` loads the checkpoint with ``map_location=<device>``; on CUDA that also
+moves the saved RNG states (CPU ``torch.ByteTensor``) to the GPU, and
+``torch.set_rng_state`` / ``torch.cuda.set_rng_state_all`` reject them with
+``TypeError: RNG state must be a torch.ByteTensor``. On CPU this does not happen.
 
-Este arranque copia esos estados a CPU antes de restaurarlos: los bytes son los mismos,
-así que no hay efecto numérico. Vive fuera de ``src/`` para no cambiar la huella de
-código a mitad del benchmark. Uso (lo hace ``scripts/run_parallel.py``)::
+This bootstrap copies those states to CPU before restoring them: the bytes are the
+same, so there is no numerical effect. It lives outside ``src/`` so as not to change
+the code fingerprint mid-benchmark. Usage (``scripts/run_parallel.py`` does this)::
 
-    python scripts/worker_shim.py run --manifest ... (los mismos argumentos de la CLI)
+    python scripts/worker_shim.py run --manifest ... (the same CLI arguments)
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ SHIM_NAME = "rng-state-to-cpu"
 
 
 def install() -> None:
-    """Sustituye las dos funciones de restauración RNG por versiones que pasan por CPU."""
+    """Replace the two RNG restore functions with versions that go through CPU."""
     if getattr(torch.set_rng_state, "_ram_shim", False):
         return
     restore_cpu = torch.set_rng_state

@@ -114,7 +114,7 @@ def _cmd_budget(args: argparse.Namespace) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, indent=2, sort_keys=True), encoding="utf-8")
     print(format_budget(report))
-    print(f"detalle por celda -> {out}")
+    print(f"per-cell detail -> {out}")
     return 0
 
 
@@ -127,12 +127,12 @@ def _cmd_progress(args: argparse.Namespace) -> int:
         Path(args.out).write_text(json.dumps(report, indent=2, sort_keys=True), encoding="utf-8")
     counts = report["by_status"]
     print(
-        f"{counts.get('completed', 0)}/{report['n_runs']} completos "
+        f"{counts.get('completed', 0)}/{report['n_runs']} completed "
         f"({100 * report['fraction_completed']:.1f} %), "
-        f"incompletos {counts.get('incomplete', 0)}, sin empezar {counts.get('not_started', 0)}, "
-        f"fallos {len(report['failures'])}; épocas pendientes {report['remaining_epochs']}"
+        f"incomplete {counts.get('incomplete', 0)}, not started {counts.get('not_started', 0)}, "
+        f"failures {len(report['failures'])}; remaining epochs {report['remaining_epochs']}"
     )
-    print("TODO TERMINADO" if report["all_terminal"] else "faltan runs: lanza otra sesión")
+    print("ALL DONE" if report["all_terminal"] else "runs remaining: launch another session")
     return 0
 
 
@@ -185,7 +185,7 @@ def _cmd_env_check(args: argparse.Namespace) -> int:
     out.write_text(json.dumps(report, indent=2, sort_keys=True, default=str), encoding="utf-8")
     for item in report["checks"]:
         print(f"[{item['status']:>4}] {item['check']}: {item['detail']}")
-    print(f"estado: {report['status']} -> {out}")
+    print(f"status: {report['status']} -> {out}")
     return 1 if report["status"] == "fail" else 0
 
 
@@ -307,16 +307,16 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
     return 0
 
 
-#: Protocolo: empates dentro de 1e-12 en la distancia energética.
+#: Protocol: ties within 1e-12 in the energy distance.
 SELECTION_TIE_TOLERANCE = 1e-12
-#: Protocolo: "energía similar" solo si la diferencia es <= 5 % de tau.
+#: Protocol: "similar energy" only if the difference is <= 5% of tau.
 ENERGY_MATCH_BAND = 0.05
 
 
 def _apply_selection_rule(
     candidates: list[tuple[float, float, float]],
 ) -> tuple[float, float, float] | None:
-    """min distancia; empate (<=1e-12) -> menor pérdida de validación -> menor coeficiente."""
+    """min distance; tie (<=1e-12) -> lower validation loss -> smaller coefficient."""
     if not candidates:
         return None
     best_distance = min(candidate[0] for candidate in candidates)
@@ -574,13 +574,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--projection-dtype",
         choices=("float32", "float64"),
         default="float32",
-        help="Perfil numérico de la proyección (float32 por la enmienda 2026-10-30)",
+        help="Numerical profile of the projection (float32 per the 2026-10-30 amendment)",
     )
     manifest_parser.add_argument(
         "--nuc-svd",
         choices=("train", "cpu", "cuda-gesvd", "cuda-gesvdj"),
         default="train",
-        help="Dónde corre la SVD de la penalización NUC (mídelo con scripts/bench_nuc.py)",
+        help="Where the SVD of the NUC penalty runs (measure it with scripts/bench_nuc.py)",
     )
     manifest_parser.set_defaults(func=_cmd_manifest)
 
@@ -600,7 +600,7 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser = subparsers.add_parser("run", help="Execute a manifest shard with resume")
     run_parser.add_argument("--manifest", required=True)
     run_parser.add_argument("--stage", default=None)
-    run_parser.add_argument("--methods", default=None, help="Filtro, p. ej. STD")
+    run_parser.add_argument("--methods", default=None, help="Filter, e.g. STD")
     run_parser.add_argument("--run-root", default="runs")
     run_parser.add_argument("--data-dir", default="data/processed")
     run_parser.add_argument("--device", default="auto")
@@ -610,52 +610,50 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--limit", type=int, default=None)
     resume_group = run_parser.add_mutually_exclusive_group()
     resume_group.add_argument(
-        "--resume", dest="resume", action="store_true", default=True, help="Reanudar (por defecto)"
+        "--resume", dest="resume", action="store_true", default=True, help="Resume (default)"
     )
     resume_group.add_argument(
-        "--no-resume", dest="resume", action="store_false", help="Empezar de cero"
+        "--no-resume", dest="resume", action="store_false", help="Start from scratch"
     )
     run_parser.add_argument("--allow-test", action="store_true")
     run_parser.add_argument("--dry-run", action="store_true")
     run_parser.add_argument(
         "--skip-fingerprint-check",
         action="store_true",
-        help="Ejecutar aunque la huella del manifiesto no coincida (queda registrado)",
+        help="Run even if the manifest fingerprint does not match (it is recorded)",
     )
     run_parser.add_argument(
         "--claim-dir",
         default=None,
-        help="Cola compartida entre workers: reserva atómica de cada run (p. ej. runs/.claims)",
+        help="Shared queue between workers: atomic claim of each run (e.g. runs/.claims)",
     )
     run_parser.add_argument(
         "--observer",
         choices=("none", "physicsnemo"),
         default="none",
-        help="Espejo de épocas en el PythonLogger de PhysicsNeMo (no altera artefactos)",
+        help="Mirror epochs to the PhysicsNeMo PythonLogger (does not alter artifacts)",
     )
-    run_parser.add_argument("--observer-log", default=None, help="Archivo del observador")
+    run_parser.add_argument("--observer-log", default=None, help="Observer log file")
     run_parser.add_argument(
         "--order",
         choices=("manifest", "cost", "mixed"),
         default="manifest",
-        help="cost: el más largo primero; mixed: además alterna métodos (no cambia resultados)",
+        help="cost: longest first; mixed: also alternates methods (does not change results)",
     )
     run_parser.add_argument(
         "--retry-failed",
         action="store_true",
-        help="Repetir runs con numerical_failure/resource_failure (por defecto no)",
+        help="Repeat runs with numerical_failure/resource_failure (off by default)",
     )
     run_parser.set_defaults(func=_cmd_run)
 
-    progress_parser = subparsers.add_parser("progress", help="Runs completos/pendientes")
+    progress_parser = subparsers.add_parser("progress", help="Completed/pending runs")
     progress_parser.add_argument("--manifest", default="configs/main_manifest.jsonl")
     progress_parser.add_argument("--run-root", default="runs")
     progress_parser.add_argument("--out", default=None)
     progress_parser.set_defaults(func=_cmd_progress)
 
-    pack_parser = subparsers.add_parser(
-        "pack-state", help="Empaquetar runs para la sesión siguiente"
-    )
+    pack_parser = subparsers.add_parser("pack-state", help="Pack runs for the next session")
     pack_parser.add_argument("--run-root", default="runs")
     pack_parser.add_argument("--out", required=True)
     pack_parser.add_argument("--session", type=int, required=True)
@@ -665,7 +663,7 @@ def build_parser() -> argparse.ArgumentParser:
     pack_parser.set_defaults(func=_cmd_pack_state)
 
     restore_parser = subparsers.add_parser(
-        "restore-state", help="Restaurar el estado de la sesión anterior"
+        "restore-state", help="Restore the previous session's state"
     )
     restore_parser.add_argument("--search", nargs="+", default=["/kaggle/input"])
     restore_parser.add_argument("--run-root", default="runs")
@@ -675,7 +673,7 @@ def build_parser() -> argparse.ArgumentParser:
     restore_parser.set_defaults(func=_cmd_restore_state)
 
     budget_parser = subparsers.add_parser(
-        "budget", help="Presupuesto medido desde el piloto (por celda, con margen y rango)"
+        "budget", help="Budget measured from the pilot (per cell, with margin and range)"
     )
     budget_parser.add_argument("--pilot-manifest", default="configs/pilot_manifest.jsonl")
     budget_parser.add_argument("--manifest", default="configs/main_manifest.jsonl")
@@ -685,26 +683,26 @@ def build_parser() -> argparse.ArgumentParser:
         "--session-hours",
         type=float,
         default=None,
-        help="Horas de entrenamiento útiles por sesión (p. ej. Kaggle) para contar sesiones",
+        help="Usable training hours per session (e.g. Kaggle) to count sessions",
     )
     budget_parser.set_defaults(func=_cmd_budget)
 
     env_parser = subparsers.add_parser(
-        "env-check", help="Inventario de hardware (E6/hardware.json) y comprobaciones"
+        "env-check", help="Hardware inventory (E6/hardware.json) and checks"
     )
     env_parser.add_argument("--device", default="auto")
     env_parser.add_argument("--out", default="E6/hardware.json")
-    env_parser.add_argument("--no-smoke", action="store_true", help="Omitir prueba de determinismo")
+    env_parser.add_argument("--no-smoke", action="store_true", help="Skip the determinism test")
     env_parser.add_argument(
-        "--require-cuda", action="store_true", help="Fallar si torch no ve una GPU CUDA"
+        "--require-cuda", action="store_true", help="Fail if torch does not see a CUDA GPU"
     )
     env_parser.set_defaults(func=_cmd_env_check)
 
     export_parser_pn = subparsers.add_parser(
-        "export-physicsnemo", help="Exportar final.pt a checkpoints .mdlus de PhysicsNeMo"
+        "export-physicsnemo", help="Export final.pt to PhysicsNeMo .mdlus checkpoints"
     )
     export_parser_pn.add_argument("--run-root", default="runs")
-    export_parser_pn.add_argument("--stage", default=None, help="p. ej. E2,E4")
+    export_parser_pn.add_argument("--stage", default=None, help="e.g. E2,E4")
     export_parser_pn.add_argument("--out", default="exports/physicsnemo")
     export_parser_pn.set_defaults(func=_cmd_export_physicsnemo)
 
@@ -755,7 +753,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    # Debe fijarse antes de que cualquier comando inicialice CUDA/cuBLAS.
+    # Must be set before any command initializes CUDA/cuBLAS.
     from ram_experiments.train import configure_cuda_determinism_env
 
     configure_cuda_determinism_env()

@@ -56,18 +56,18 @@ def test_joint_projection_shapes_and_radii(shapes):
         tau = factor * base
         projected, record = project_joint(weights, tau)
         assert all(np.isfinite(layer).all() for layer in projected)
-        # Especificación §2: en E0 float64 la tolerancia estricta, sin holgura extra.
+        # Specification §2: in E0 float64 the strict tolerance, with no extra slack.
         assert record["omega_after"] - tau <= strict_tolerance(tau)
         assert record["feasible"]
         if factor > 1.0:
-            # Interior estricto: se devuelve la entrada, umbral 0.
+            # Strict interior: the input is returned, threshold 0.
             assert record["mode"] == "interior"
             assert record["threshold_t"] == 0.0
             for out, inp in zip(projected, weights, strict=True):
                 assert np.array_equal(out, inp)
         if factor == 1.0:
-            # En la frontera, tau = Omega(Y) por otra llamada SVD: puede diferir en el
-            # último bit, así que se admite un umbral del orden del redondeo.
+            # On the boundary, tau = Omega(Y) via another SVD call: it may differ in the
+            # last bit, so a threshold on the order of the rounding error is allowed.
             assert record["threshold_t"] <= 1e-12 * max(1.0, tau)
             for out, inp in zip(projected, weights, strict=True):
                 assert np.allclose(out, inp, rtol=0.0, atol=1e-10)
@@ -260,11 +260,11 @@ ORACLE_CASES = [
 
 @pytest.mark.parametrize(("shapes", "seed", "factor"), ORACLE_CASES)
 def test_projection_oracle_cvxpy(shapes, seed, factor):
-    """Oráculo matricial independiente (protocolo E0): CVXPY + CLARABEL.
+    """Independent matrix oracle (E0 protocol): CVXPY + CLARABEL.
 
-    Exige estado OPTIMAL (no OPTIMAL_INACCURATE) y compara con tolerancia
-    1e-7 * max(1, ||Y||_F); si el solver no certifica la precisión, la prueba falla
-    como inconclusa: hay que resolver la configuración antes del suite.
+    Requires OPTIMAL status (not OPTIMAL_INACCURATE) and compares with tolerance
+    1e-7 * max(1, ||Y||_F); if the solver does not certify the accuracy, the test
+    fails as inconclusive: the configuration must be fixed before the suite.
     """
     cvxpy = pytest.importorskip("cvxpy")
     if "CLARABEL" not in cvxpy.installed_solvers():
@@ -302,8 +302,8 @@ def test_projection_oracle_cvxpy(shapes, seed, factor):
     assert record["omega_after"] - tau <= strict_tolerance(tau)
 
 
-# --- Enmienda 2026-10-30: perfil de proyección float32 ----------------------------
-# Repetición de E0 exigida por la especificación al cambiar el perfil numérico.
+# --- Amendment 2026-10-30: float32 projection profile ------------------------------
+# Repetition of E0 required by the specification when the numerical profile changes.
 
 from ram_experiments.config import feasibility_tolerance  # noqa: E402
 from ram_experiments.projection import (  # noqa: E402
@@ -319,7 +319,7 @@ def _float32_case(shapes, seed):
     weights32 = [
         torch.from_numpy(matrix.astype(np.float32)) for matrix in _random_matrices(shapes, seed)
     ]
-    # Referencia float64 sobre la MISMA entrada (redondeada a float32).
+    # Float64 reference on the SAME input (rounded to float32).
     reference_input = [tensor.double().numpy() for tensor in weights32]
     return weights32, reference_input
 
@@ -350,7 +350,7 @@ def test_float32_profile_matches_float64_reference(shapes, measurement):
         exact = omega([out.double().numpy() for out in outputs])
         assert exact - tau <= feasibility_tolerance(tau)
         assert record["feasible"]
-        assert record["omega_after"] >= exact - 1e-12  # la medición registrada no subestima
+        assert record["omega_after"] >= exact - 1e-12  # the recorded measurement never understates
         if factor == 0.0:
             assert all(torch.count_nonzero(out) == 0 for out in outputs)
         if factor > 1.0:
@@ -359,7 +359,7 @@ def test_float32_profile_matches_float64_reference(shapes, measurement):
 
 
 def test_float32_bound_is_an_upper_bound_on_real_architectures():
-    """La cota certificada nunca queda por debajo de Omega exacto (float64)."""
+    """The certified bound never falls below the exact Omega (float64)."""
     for architecture, seed in (("3L", 42), ("6L", 123), ("9L", 1024)):
         weights = [layer.weight.detach() for layer in make_model(architecture, seed).layers]
         base = omega([w.double().numpy() for w in weights])
@@ -369,13 +369,13 @@ def test_float32_bound_is_an_upper_bound_on_real_architectures():
             exact = omega([out.double().numpy() for out in outputs])
             assert record["feasible"]
             assert exact - tau <= feasibility_tolerance(tau)
-            # En la frontera (caso de PSGD-M) el exceso float32 es ~1 % de la tolerancia.
+            # On the boundary (the PSGD-M case) the float32 excess is ~1 % of the tolerance.
             if record["mode"] == "boundary":
                 assert exact - tau <= 0.05 * feasibility_tolerance(tau)
             if "omega_upper_bound" in record:
                 assert record["omega_upper_bound"] >= exact
-                # La cota es ajustada: medido ~3 % de la tolerancia en la frontera y
-                # ~12 % en el interior; se exige <= 25 % para que la vía rápida aplique.
+                # The bound is tight: measured ~3 % of the tolerance on the boundary and
+                # ~12 % in the interior; <= 25 % is required for the fast path to apply.
                 assert record["omega_upper_bound"] - exact <= 0.25 * feasibility_tolerance(tau)
             reference, _ = project_joint([w.double().numpy() for w in weights], tau)
             distance = math.sqrt(
@@ -388,7 +388,7 @@ def test_float32_bound_is_an_upper_bound_on_real_architectures():
 
 
 def test_float32_bound_with_random_factors():
-    """Validez de la cota con factores arbitrarios (no ortogonales) y ruido."""
+    """Validity of the bound with arbitrary (non-orthogonal) factors and noise."""
     generator = torch.Generator().manual_seed(20261013)
     for _ in range(50):
         m, n = (int(v) for v in torch.randint(1, 9, (2,), generator=generator))

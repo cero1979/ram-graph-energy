@@ -71,21 +71,21 @@ class TrainConfig:
     precision: str = "float32"
     tf32: bool = False
     amp: bool = False
-    # Enmienda 2026-10-30: perfil float32 (antes float64). Ver
-    # docs/ENMIENDA_2026-10-30_proyeccion_float32.md; float64 sigue disponible.
+    # Amendment 2026-10-30: float32 profile (previously float64). See
+    # docs/ENMIENDA_2026-10-30_proyeccion_float32.md; float64 remains available.
     projection_dtype: str = "float32"
     projection_device: str = "cpu"
     projection_frequency: str = "minibatch_plus_epoch_entry"
     save_epochs: tuple[int, ...] = (0, 3, 8, 15, 25)
-    # SVD de la penalización NUC (perfil declarado, en el hash): "train" | "cpu" |
-    # "cuda-gesvd" | "cuda-gesvdj". Misma cantidad y gradiente; cambia solo el cálculo.
+    # SVD of the NUC penalty (declared profile, part of the hash): "train" | "cpu" |
+    # "cuda-gesvd" | "cuda-gesvdj". Same quantity and gradient; only the computation changes.
     nuc_svd: str = "train"
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
 
     def numerical_profile(self) -> str:
-        """Etiqueta del perfil numérico declarado, derivada de la configuración."""
+        """Label of the declared numerical profile, derived from the configuration."""
         label = (
             f"{self.precision}-train_{self.projection_dtype}-{self.projection_device}-projection"
         )
@@ -209,10 +209,10 @@ class RunConfig:
 
 
 def repo_root() -> Path:
-    """Raíz del repositorio (src-layout); si no se detecta, el directorio actual.
+    """Repository root (src-layout); the current directory if not detected.
 
-    Con ``pip install -e .`` (Kaggle o el contenedor de PhysicsNeMo) el paquete se
-    importa desde ``<repo>/src``, así que la huella no depende del ``cwd``.
+    With ``pip install -e .`` (Kaggle or the PhysicsNeMo container) the package is
+    imported from ``<repo>/src``, so the fingerprint does not depend on the ``cwd``.
     """
     candidate = Path(__file__).resolve().parents[2]
     if (candidate / "pyproject.toml").is_file() and (

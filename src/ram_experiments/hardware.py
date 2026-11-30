@@ -1,9 +1,9 @@
-"""Inventario de hardware/entorno y comprobaciones previas (E6, perfil numérico).
+"""Hardware/environment inventory and pre-run checks (E6, numerical profile).
 
-``env-check`` escribe el ``hardware.json`` que pide E6 (GPU/VRAM, CPU, RAM, driver,
-CUDA, SO, versiones, BLAS, hilos, precisión y determinismo) y una lista de
-comprobaciones con estado ``pass``/``warn``/``fail``. No sustituye a E0/E1: solo
-confirma que la máquina ejecuta el perfil declarado del protocolo.
+``env-check`` writes the ``hardware.json`` required by E6 (GPU/VRAM, CPU, RAM, driver,
+CUDA, OS, versions, BLAS, threads, precision and determinism) and a list of checks
+with status ``pass``/``warn``/``fail``. It does not replace E0/E1: it only confirms
+that the machine runs the declared protocol profile.
 """
 
 from __future__ import annotations
@@ -92,7 +92,7 @@ def _blas_info() -> dict[str, Any]:
 
 
 def gpu_inventory() -> list[dict[str, Any]]:
-    """Propiedades CUDA de cada GPU visible y si este PyTorch la soporta."""
+    """CUDA properties of each visible GPU and whether this PyTorch supports it."""
     if not torch.cuda.is_available():
         return []
     arch_list = torch.cuda.get_arch_list()
@@ -101,7 +101,7 @@ def gpu_inventory() -> list[dict[str, Any]]:
         properties = torch.cuda.get_device_properties(index)
         major, minor = properties.major, properties.minor
         sm = f"sm_{major}{minor}"
-        # Un PTX ``compute_XY`` con XY <= capacidad también puede ejecutarse por JIT.
+        # A PTX ``compute_XY`` with XY <= capability can also run via JIT.
         ptx_ok = any(
             arch.startswith("compute_") and int(arch.split("_")[1]) <= major * 10 + minor
             for arch in arch_list
@@ -123,10 +123,11 @@ def gpu_inventory() -> list[dict[str, Any]]:
 
 
 def determinism_smoke(device: torch.device, steps: int = 20) -> dict[str, Any]:
-    """Dos entrenamientos cortos idénticos deben dar pesos idénticos bit a bit.
+    """Two identical short trainings must yield bitwise-identical weights.
 
-    Usa la arquitectura 3L, batch 64, SGD-M del protocolo y datos sintéticos. Un
-    resultado distinto indica kernels no deterministas o un entorno mal fijado.
+    Uses the 3L architecture, batch 64, the protocol's SGD-M and synthetic data. A
+    different result indicates non-deterministic kernels or a misconfigured
+    environment.
     """
     from ram_experiments.models import make_model
     from ram_experiments.train import set_determinism
@@ -165,7 +166,7 @@ def determinism_smoke(device: torch.device, steps: int = 20) -> dict[str, Any]:
 def hardware_report(
     device: str = "auto", run_smoke: bool = True, require_cuda: bool = False
 ) -> dict[str, Any]:
-    """Inventario completo y comprobaciones del perfil numérico declarado."""
+    """Full inventory and checks of the declared numerical profile."""
     from ram_experiments.train import (
         configure_cuda_determinism_env,
         environment_record,
@@ -222,30 +223,30 @@ def hardware_report(
         checks.append({"check": name, "status": status, "detail": detail})
 
     if torch_device.type == "cuda":
-        check("cuda", "pass", f"{len(gpus)} GPU(s) visibles")
+        check("cuda", "pass", f"{len(gpus)} visible GPU(s)")
         for gpu in gpus:
             if gpu["native_kernels"]:
-                check(f"arch {gpu['sm']}", "pass", f"{gpu['name']}: kernels nativos")
+                check(f"arch {gpu['sm']}", "pass", f"{gpu['name']}: native kernels")
             elif gpu["ptx_jit_possible"]:
-                check(f"arch {gpu['sm']}", "warn", f"{gpu['name']}: solo PTX/JIT")
+                check(f"arch {gpu['sm']}", "warn", f"{gpu['name']}: PTX/JIT only")
             else:
                 check(
                     f"arch {gpu['sm']}",
                     "fail",
-                    f"{gpu['name']}: este PyTorch no trae kernels para {gpu['sm']}",
+                    f"{gpu['name']}: this PyTorch ships no kernels for {gpu['sm']}",
                 )
     else:
         hint = (
-            "torch sin CUDA: comprueba nvidia-smi (driver con CUDA 13.x) y que el entorno use "
-            "la rueda CUDA de PyPI (uv sync en Linux)"
+            "torch without CUDA: check nvidia-smi (driver with CUDA 13.x) and that the "
+            "environment uses the CUDA wheel from PyPI (uv sync on Linux)"
         )
         check(
             "cuda",
             "fail" if require_cuda else "warn",
-            f"sin CUDA; dispositivo {torch_device}" + (f" ({hint})" if require_cuda else ""),
+            f"no CUDA; device {torch_device}" + (f" ({hint})" if require_cuda else ""),
         )
     tf32 = bool(getattr(torch.backends.cuda.matmul, "allow_tf32", False))
-    check("tf32", "fail" if tf32 else "pass", f"allow_tf32={tf32} (el protocolo exige False)")
+    check("tf32", "fail" if tf32 else "pass", f"allow_tf32={tf32} (the protocol requires False)")
     check(
         "cublas_workspace",
         "pass" if determinism_env["set_before_cuda_init"] else "warn",
@@ -257,17 +258,17 @@ def hardware_report(
         f"nvidia-physicsnemo={report['software']['physicsnemo']}",
     )
     check(
-        "cvxpy (oráculo E0)",
+        "cvxpy (E0 oracle)",
         "pass" if report["software"]["cvxpy"] else "warn",
-        "necesario para el oráculo matricial de E0",
+        "required for the E0 matrix oracle",
     )
     if run_smoke:
         smoke = determinism_smoke(torch_device)
         report["determinism_smoke"] = smoke
         check(
-            "determinismo",
+            "determinism",
             "pass" if smoke["bitwise_identical"] else "fail",
-            f"máx. diferencia {smoke['max_abs_difference']:.3e} en {smoke['steps']} pasos",
+            f"max difference {smoke['max_abs_difference']:.3e} over {smoke['steps']} steps",
         )
     report["checks"] = checks
     report["status"] = (

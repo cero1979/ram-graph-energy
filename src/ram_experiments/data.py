@@ -59,9 +59,9 @@ class DatasetBundle:
         return int(self.train_x.shape[1])
 
     def train_permutation(self, seed: int, epoch: int) -> torch.Tensor:
-        """Permutación precomputada por semilla/época con un generador propio.
+        """Permutation precomputed per seed/epoch with its own generator.
 
-        No consume el RNG global; es la única fuente del orden de los minibatches.
+        Does not consume the global RNG; it is the only source of the minibatch order.
         """
         generator = torch.Generator()
         generator.manual_seed(int(seed) * 1_000_003 + int(epoch))
@@ -75,12 +75,12 @@ class DatasetBundle:
         device: torch.device | str = "cpu",
         resident: tuple[torch.Tensor, torch.Tensor] | None = None,
     ) -> Iterator[tuple[torch.Tensor, torch.Tensor]]:
-        """Minibatches idénticos a :meth:`loaders`, sin ``DataLoader``.
+        """Minibatches identical to :meth:`loaders`, without ``DataLoader``.
 
-        Mismo orden, misma composición y ``drop_last=False``: el lote ``k`` contiene
-        los índices ``perm[k*B:(k+1)*B]``. Con ``resident`` (tensores ya copiados al
-        dispositivo) se evita una copia host→GPU por paso; ``index_select`` solo
-        copia filas, así que los valores son bit a bit los mismos.
+        Same order, same composition and ``drop_last=False``: batch ``k`` contains
+        the indices ``perm[k*B:(k+1)*B]``. With ``resident`` (tensors already copied
+        to the device) one host→GPU copy per step is avoided; ``index_select`` only
+        copies rows, so the values are bitwise identical.
         """
         permutation = self.train_permutation(seed, epoch)
         if resident is None:
@@ -96,7 +96,7 @@ class DatasetBundle:
             yield batch_x.to(device, non_blocking=True), batch_y.to(device, non_blocking=True)
 
     def resident_train(self, device: torch.device | str) -> tuple[torch.Tensor, torch.Tensor]:
-        """Copia única del conjunto de entrenamiento al dispositivo de cómputo."""
+        """One-time copy of the training set to the compute device."""
         return self.train_x.to(device), self.train_y.to(device)
 
     def loaders(self, batch_size: int, seed: int, epoch: int = 0) -> tuple[DataLoader, DataLoader]:

@@ -1,34 +1,34 @@
-"""Ejecuta un manifiesto con N workers independientes en una o varias GPUs.
+"""Run a manifest with N independent workers on one or several GPUs.
 
-Pensado para una sola GPU de portátil (Legion 5, RTX 5060 8 GB): un MLP de
-~250 mil parámetros con batch 64 deja la GPU casi ociosa, y la proyección float64
-de PSGD-M/ADMM corre en CPU. Varios procesos con la misma GPU aprovechan mejor la
-máquina sin tocar el algoritmo:
+Designed for a single laptop GPU (Legion 5, RTX 5060 8 GB): an MLP with
+~250 thousand parameters at batch 64 leaves the GPU nearly idle, and the float64
+projection of PSGD-M/ADMM runs on CPU. Several processes sharing the same GPU use the
+machine better without touching the algorithm:
 
-* **No** es ``DataParallel``/DDP: cada run conserva batch 64, semillas, orden de
-  minibatches y perfil numérico. Cada worker es un ``ram_experiments.cli run``.
-* Los workers comparten una cola con reservas atómicas (``--claim-dir``): ningún
-  run se entrena dos veces a la vez y los workers rápidos siguen tomando trabajo.
-* Primero se calculan las referencias STD (fase 1), después el resto (fase 2).
-* Los hilos BLAS/OpenMP se reparten entre workers (la SVD float64 es multihilo).
+* It is **not** ``DataParallel``/DDP: each run keeps batch 64, seeds, minibatch order
+  and numerical profile. Each worker is a ``ram_experiments.cli run``.
+* Workers share a queue with atomic claims (``--claim-dir``): no run is trained twice
+  at once and fast workers keep taking work.
+* The STD references are computed first (phase 1), then the rest (phase 2).
+* BLAS/OpenMP threads are split among workers (the float64 SVD is multithreaded).
 
-Advertencia para E6: con varios workers concurrentes los tiempos por run no son
-tiempos aislados. Cada run registra ``RAM_CONCURRENT_WORKERS`` en su
-``environment``; para los costos de E6 mide un piloto perfilado con ``--workers 1``.
+Warning for E6: with several concurrent workers the per-run times are not isolated
+times. Each run records ``RAM_CONCURRENT_WORKERS`` in its ``environment``; for the E6
+costs measure a profiled pilot with ``--workers 1``.
 
-Ejemplos::
+Examples::
 
-    # Legion (1 GPU), dentro del contenedor de PhysicsNeMo
+    # Legion (1 GPU), inside the PhysicsNeMo container
     python scripts/run_parallel.py --manifest configs/pilot_manifest.jsonl \\
         --stage pilot --workers 4 --gpus 0
 
-    # Kaggle T4 x2: 4 workers, 2 por GPU; E2 y E4 en una sola cola
+    # Kaggle T4 x2: 4 workers, 2 per GPU; E2 and E4 in a single queue
     python scripts/run_parallel.py --manifest configs/main_manifest.jsonl \\
         --stage main --workers 4 --gpus 0,1 --max-seconds 28800
 
-``--stage main`` equivale a ``E2,E4``: las dependencias (referencias STD, padre ADMM
-de las continuaciones 25→100) se resuelven solas, entrenándolas antes o esperando al
-worker que las tiene reservadas.
+``--stage main`` is equivalent to ``E2,E4``: the dependencies (STD references, ADMM
+parent of the 25→100 continuations) resolve themselves, either training them first or
+waiting for the worker that has them claimed.
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def _command(args: argparse.Namespace, *, methods: str | None, max_seconds: float) -> list[str]:
     command = [
         sys.executable,
-        str(ROOT / "scripts" / "worker_shim.py"),  # enmienda 2026-11-01
+        str(ROOT / "scripts" / "worker_shim.py"),  # amendment 2026-11-01
         "run",
         "--manifest",
         args.manifest,
@@ -133,7 +133,7 @@ def _phase(args: argparse.Namespace, label: str, methods: str | None, max_second
         if process is not None:
             processes.append(process)
             logs.append(log_path)
-        # Escalonar el arranque reduce choques al reservar el primer run.
+        # Staggering the start reduces collisions when claiming the first run.
         if not args.dry_run:
             time.sleep(args.stagger_seconds)
     if args.dry_run:
@@ -144,7 +144,7 @@ def _phase(args: argparse.Namespace, label: str, methods: str | None, max_second
         handle = getattr(process, "_ram_log_handle", None)
         if handle is not None:
             handle.close()
-        print(f"\n===== {log_path.name} (código {codes[-1]}) =====")
+        print(f"\n===== {log_path.name} (code {codes[-1]}) =====")
         tail = deque(log_path.read_text(encoding="utf-8", errors="replace").splitlines(), 15)
         print("\n".join(tail))
     return 0 if all(code == 0 for code in codes) else 1
@@ -154,20 +154,20 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--manifest", default="configs/main_manifest.jsonl")
     parser.add_argument(
-        "--stage", default="E2", help="pilot, E2, E4, main (=E2,E4) o lista separada por comas"
+        "--stage", default="E2", help="pilot, E2, E4, main (=E2,E4) or comma-separated list"
     )
     parser.add_argument("--run-root", default="runs")
     parser.add_argument("--data-dir", default="data/processed")
-    parser.add_argument("--workers", type=int, default=None, help="Por defecto 2 por GPU")
-    parser.add_argument("--gpus", default="0", help="IDs físicos separados por coma")
+    parser.add_argument("--workers", type=int, default=None, help="Default 2 per GPU")
+    parser.add_argument("--gpus", default="0", help="Comma-separated physical IDs")
     parser.add_argument("--device", choices=("cuda", "cpu"), default="cuda")
     parser.add_argument("--threads-per-worker", type=int, default=None)
-    parser.add_argument("--max-seconds", type=float, default=None, help="Sin límite si se omite")
+    parser.add_argument("--max-seconds", type=float, default=None, help="No limit if omitted")
     parser.add_argument("--claim-dir", default=None)
     parser.add_argument("--observer", choices=("none", "physicsnemo"), default="none")
     parser.add_argument("--log-dir", default="logs")
     parser.add_argument("--stagger-seconds", type=float, default=2.0)
-    parser.add_argument("--skip-prepare", action="store_true", help="No precalcular STD")
+    parser.add_argument("--skip-prepare", action="store_true", help="Do not precompute STD")
     parser.add_argument("--order", choices=("mixed", "cost", "manifest"), default="mixed")
     parser.add_argument("--retry-failed", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
@@ -177,7 +177,7 @@ def main() -> int:
     if args.workers is None:
         args.workers = 2 * len(gpus) if args.device == "cuda" else 2
     if args.workers < 1:
-        raise SystemExit("--workers debe ser >= 1")
+        raise SystemExit("--workers must be >= 1")
     stages = (
         ["E2", "E4"]
         if args.stage == "main"
@@ -185,29 +185,29 @@ def main() -> int:
     )
     unknown = set(stages) - {"pilot", "E2", "E4"}
     if unknown:
-        raise SystemExit(f"etapas desconocidas: {sorted(unknown)}")
+        raise SystemExit(f"unknown stages: {sorted(unknown)}")
     args.stages = ",".join(stages)
     label = "main" if args.stage == "main" else "-".join(stages)
     if not Path(args.manifest).exists():
-        raise SystemExit(f"manifest no encontrado: {args.manifest}")
+        raise SystemExit(f"manifest not found: {args.manifest}")
     budget = args.max_seconds if args.max_seconds is not None else 10.0 * 365 * 24 * 3600
     started = time.monotonic()
 
-    print(f"workers={args.workers} gpus={','.join(gpus)} etapas={args.stages} orden={args.order}")
+    print(f"workers={args.workers} gpus={','.join(gpus)} stages={args.stages} order={args.order}")
     if {"pilot", "E2"} & set(stages) and not args.skip_prepare:
-        print("Fase 1/2: referencias STD")
+        print("Phase 1/2: STD references")
         code = _phase(args, f"{label}-std", "STD", budget)
         if code != 0:
-            print("La fase STD terminó con errores; revisa los logs antes de seguir.")
+            print("The STD phase finished with errors; check the logs before continuing.")
             return code
     if stages == ["E4"] and not (Path(args.run_root) / "E2").exists():
-        print("ADVERTENCIA: E4 necesita E2 (STD y ADMM 9L padre).", file=sys.stderr)
+        print("WARNING: E4 needs E2 (STD and 9L ADMM parent).", file=sys.stderr)
 
     remaining = budget - (time.monotonic() - started)
     if remaining <= 0:
-        print("Sin presupuesto de sesión tras las referencias STD.")
+        print("No session budget left after the STD references.")
         return 1
-    print("Fase 2/2: benchmark")
+    print("Phase 2/2: benchmark")
     return _phase(args, label, None, remaining)
 
 

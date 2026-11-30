@@ -62,13 +62,13 @@ def initial_state(model: MLP) -> OrderedDict[str, torch.Tensor]:
 
 @contextmanager
 def measurement_mode(model: nn.Module) -> Iterator[None]:
-    """Modo de medición: ``eval`` + ``no_grad``, restaurando el modo previo.
+    """Measurement mode: ``eval`` + ``no_grad``, restoring the previous mode.
 
-    Con la parametrización ``spectral_norm`` de PyTorch, cada acceso a
-    ``module.weight`` en modo ``train`` ejecuta una iteración de potencia y muta
-    los vectores ``_u``/``_v``. Medir en ``train`` altera el estado del
-    entrenamiento (especificación §3 y E3: el registro intermedio no debe alterar
-    el estado). En ``eval`` se usan los vectores almacenados sin actualizarlos.
+    With PyTorch's ``spectral_norm`` parametrization, each access to
+    ``module.weight`` in ``train`` mode runs a power iteration and mutates the
+    ``_u``/``_v`` vectors. Measuring in ``train`` alters the training state
+    (specification §3 and E3: intermediate logging must not alter the state). In
+    ``eval`` the stored vectors are used without updating them.
     """
     was_training = model.training
     model.eval()
@@ -93,8 +93,8 @@ def effective_state_dict(model: MLP) -> OrderedDict[str, torch.Tensor]:
 def effective_clone(model: MLP) -> MLP:
     """Plain MLP containing the current effective weights and the same biases.
 
-    Construir el clon no consume el RNG global (``fork_rng``): la evaluación no
-    debe tocar el estado aleatorio del entrenamiento.
+    Building the clone does not consume the global RNG (``fork_rng``): evaluation
+    must not touch the training random state.
     """
     state = effective_state_dict(model)
     with torch.random.fork_rng(devices=[]):
@@ -119,7 +119,7 @@ def apply_spectral_norm(model: MLP, n_power_iterations: int = 1, eps: float = 1e
 def effective_weights(model: MLP) -> list[torch.Tensor]:
     """Detached effective weight matrices (works with and without SN).
 
-    Se leen en modo de medición para no ejecutar iteraciones de potencia de SN.
+    Read in measurement mode so no SN power iterations are executed.
     """
     with measurement_mode(model):
         return [layer.weight.detach().clone() for layer in model.layers]

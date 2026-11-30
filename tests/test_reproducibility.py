@@ -1,8 +1,8 @@
-"""Reproducibilidad de las figuras y tablas del artículo.
+"""Reproducibility of the article's figures and tables.
 
-Regenera las salidas en un directorio temporal y las compara con las versionadas en
-``results/``. Las tablas y los CSV deben ser idénticos byte a byte; las figuras deben
-generarse en PDF y PNG.
+Regenerates the outputs in a temporary directory and compares them with the ones
+versioned in ``results/``. Tables and CSVs must be byte-for-byte identical; figures
+must be generated as PDF and PNG.
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ def _run(script: str, *args: str) -> None:
 
 @pytest.fixture(scope="module")
 def regenerated(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """Genera todas las salidas una sola vez para el módulo."""
+    """Generates all outputs once for the module."""
     out = tmp_path_factory.mktemp("reproduced")
     _run(
         "tabla_arquitecturas.py",

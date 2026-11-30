@@ -1,19 +1,19 @@
-"""Estado entre sesiones (Kaggle u otra plataforma con límite de tiempo por sesión).
+"""State across sessions (Kaggle or another platform with a per-session time limit).
 
-Una sesión de Kaggle dura como máximo unas horas y empieza con el disco vacío. Para
-encadenar sesiones sin perder trabajo:
+A Kaggle session lasts at most a few hours and starts with an empty disk. To chain
+sessions without losing work:
 
-1. Al final de cada sesión, :func:`pack_state` empaqueta **todo** el directorio de
-   runs (acumulado) en ``ram_state.tar`` y escribe ``ram_state_meta.json`` con el
-   número de sesión, el SHA-256 del paquete, la huella del código y el progreso.
-   También deja ``results_light.tar`` sin checkpoints (``*.pt``) para descargas
-   rápidas.
-2. La sesión siguiente adjunta como entrada la salida de la anterior y
-   :func:`restore_state` busca el ``ram_state_meta.json`` más reciente, verifica el
-   SHA-256, comprueba que el código no cambió y extrae los runs. El runner reanuda los
-   runs incompletos desde su último checkpoint y salta los completos.
+1. At the end of each session, :func:`pack_state` packs **all** the (accumulated)
+   runs directory into ``ram_state.tar`` and writes ``ram_state_meta.json`` with the
+   session number, the SHA-256 of the archive, the code fingerprint and the
+   progress. It also leaves ``results_light.tar`` without checkpoints (``*.pt``)
+   for fast downloads.
+2. The next session attaches the previous session's output as input and
+   :func:`restore_state` finds the most recent ``ram_state_meta.json``, verifies the
+   SHA-256, checks that the code has not changed and extracts the runs. The runner
+   resumes incomplete runs from their last checkpoint and skips completed ones.
 
-Los enlaces duros (snapshots por época) se conservan dentro del tar.
+Hard links (per-epoch snapshots) are preserved inside the tar.
 """
 
 from __future__ import annotations
@@ -63,7 +63,7 @@ def _state_files(run_root: Path, *, light: bool) -> list[Path]:
 
 
 def _disk_bytes(files: list[Path]) -> int:
-    """Bytes en disco contando una sola vez cada inodo (enlaces duros)."""
+    """Bytes on disk counting each inode only once (hard links)."""
     seen: set[tuple[int, int]] = set()
     total = 0
     for path in files:
@@ -77,7 +77,7 @@ def _disk_bytes(files: list[Path]) -> int:
 
 
 def _write_tar(run_root: Path, files: list[Path], target: Path) -> None:
-    """tar sin compresión con rutas relativas a ``run_root`` (conserva enlaces duros)."""
+    """Uncompressed tar with paths relative to ``run_root`` (preserves hard links)."""
     temporary = target.with_suffix(target.suffix + ".tmp")
     tar_bin = shutil.which("tar")
     if tar_bin is not None:
@@ -93,7 +93,7 @@ def _write_tar(run_root: Path, files: list[Path], target: Path) -> None:
             )
         finally:
             listing.unlink(missing_ok=True)
-    else:  # pragma: no cover - entornos sin GNU tar
+    else:  # pragma: no cover - environments without GNU tar
         with tarfile.open(temporary, "w") as archive:
             for path in files:
                 archive.add(path, arcname=path.relative_to(run_root).as_posix())
@@ -101,7 +101,7 @@ def _write_tar(run_root: Path, files: list[Path], target: Path) -> None:
 
 
 def run_status(run_dir: Path) -> str:
-    """Estado de un run en disco: completed, incomplete, failure, error o not_started."""
+    """On-disk status of a run: completed, incomplete, failure, error or not_started."""
     status_path = run_dir / "status.json"
     status = None
     if status_path.exists():
@@ -121,7 +121,7 @@ def run_status(run_dir: Path) -> str:
 
 
 def progress_report(manifest: str | Path, run_root: str | Path) -> dict[str, Any]:
-    """Conteo de runs por estado, etapa y método, y épocas que faltan."""
+    """Run counts by status, stage and method, and remaining epochs."""
     run_root = Path(run_root)
     runs = read_manifest(manifest)
     by_status: Counter[str] = Counter()
@@ -168,7 +168,7 @@ def pack_state(
     limit_bytes: float = 19.0e9,
     light: bool = True,
 ) -> dict[str, Any]:
-    """Empaqueta el estado acumulado de los runs para la sesión siguiente."""
+    """Pack the accumulated run state for the next session."""
     run_root = Path(run_root)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -210,7 +210,7 @@ def pack_state(
 
 
 def find_latest_state(search_roots: list[str | Path]) -> tuple[Path, dict[str, Any]] | None:
-    """El ``ram_state_meta.json`` con el número de sesión más alto bajo las raíces dadas."""
+    """The ``ram_state_meta.json`` with the highest session number under the given roots."""
     best: tuple[Path, dict[str, Any]] | None = None
     for root in search_roots:
         root = Path(root)
@@ -233,7 +233,7 @@ def restore_state(
     verify: bool = True,
     allow_code_change: bool = False,
 ) -> dict[str, Any]:
-    """Restaura el estado más reciente; devuelve ``session=0`` si no hay ninguno."""
+    """Restore the most recent state; returns ``session=0`` if there is none."""
     run_root = Path(run_root)
     found = find_latest_state(search_roots)
     if found is None:

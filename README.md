@@ -1,69 +1,69 @@
-# RAM Graph Energy — reproducción de resultados
+# RAM Graph Energy — reproduction of results
 
-Código, configuraciones y métricas agregadas para reproducir **las figuras y las tablas
-del artículo** *Graph Energy Bounds and Global Nuclear-Norm Budgets in Fully Connected
-Neural Networks* (protocolo `RAM-2026-10-13-v1`).
+Code, configurations, and aggregated metrics to reproduce **the figures and tables
+of the article** *Graph Energy Bounds and Global Nuclear-Norm Budgets in Fully Connected
+Neural Networks* (protocol `RAM-2026-10-13-v1`).
 
-Este repositorio **no incluye el manuscrito**: no hay archivos LaTeX del artículo, ni su
-PDF, ni la carpeta `manuscript/`. Solo contiene el código, los datos agregados y los
-scripts que generan las figuras y tablas.
+This repository **does not include the manuscript**: there are no LaTeX files of the
+article, no PDF, and no `manuscript/` folder. It only contains the code, the aggregated
+data, and the scripts that generate the figures and tables.
 
 ---
 
-## Contenido reproducible
+## Reproducible content
 
-| Resultado del artículo | Script | Salida |
+| Article result | Script | Output |
 |---|---|---|
-| Tabla 1 — arquitecturas y parámetros | `scripts/tabla_arquitecturas.py` | `results/tables/tab_arquitecturas.tex` · `.csv` |
-| Tabla 3 — precisión de validación (E2) | `scripts/resultados_articulo.py` | `results/tables/tab_e2_accuracy.tex` |
-| Tabla 4 — energía y factibilidad (E2) | `scripts/resultados_articulo.py` | `results/tables/tab_e2_energy.tex` |
-| Tabla 5 — asignación por capas (E4) | `scripts/resultados_articulo.py` | `results/tables/tab_e4.tex` |
-| Figura 1 — calibración WD/NUC | `scripts/resultados_articulo.py` | `results/figures/fig_calibration.pdf` · `.png` |
-| Figura 2 — precisión frente a energía | `scripts/resultados_articulo.py` | `results/figures/fig_tradeoff.pdf` · `.png` |
-| Figura 3 — comparación a energía emparejada | `scripts/resultados_articulo.py` | `results/figures/fig_matched.pdf` · `.png` |
-| Cifras citadas en el texto (297 macros) | `scripts/resultados_articulo.py` | `results/numbers/results_numbers.tex` · `.json` |
-| Datos detrás de cada tabla | `scripts/resultados_articulo.py` | `results/csv/E2_*.csv`, `E4_*.csv` |
+| Table 1 — architectures and parameters | `scripts/tabla_arquitecturas.py` | `results/tables/tab_arquitecturas.tex` · `.csv` |
+| Table 3 — validation accuracy (E2) | `scripts/resultados_articulo.py` | `results/tables/tab_e2_accuracy.tex` |
+| Table 4 — energy and feasibility (E2) | `scripts/resultados_articulo.py` | `results/tables/tab_e2_energy.tex` |
+| Table 5 — per-layer allocation (E4) | `scripts/resultados_articulo.py` | `results/tables/tab_e4.tex` |
+| Figure 1 — WD/NUC calibration | `scripts/resultados_articulo.py` | `results/figures/fig_calibration.pdf` · `.png` |
+| Figure 2 — accuracy versus energy | `scripts/resultados_articulo.py` | `results/figures/fig_tradeoff.pdf` · `.png` |
+| Figure 3 — matched-energy comparison | `scripts/resultados_articulo.py` | `results/figures/fig_matched.pdf` · `.png` |
+| Numbers cited in the text (297 macros) | `scripts/resultados_articulo.py` | `results/numbers/results_numbers.tex` · `.json` |
+| Data behind each table | `scripts/resultados_articulo.py` | `results/csv/E2_*.csv`, `E4_*.csv` |
 
-La Tabla 2 del artículo (disposición de la evidencia histórica) es cualitativa: resume la
-auditoría del código previo, no se calcula a partir de los runs y por eso no se regenera
-aquí.
+Table 2 of the article (layout of the historical evidence) is qualitative: it summarizes
+the audit of the previous code, is not computed from the runs, and is therefore not
+regenerated here.
 
 ---
 
-## Instalación
+## Installation
 
-Requisitos:
+Requirements:
 
 - [Git](https://git-scm.com/)
-- [`uv`](https://docs.astral.sh/uv/getting-started/installation/) (gestiona Python 3.11 y
-  todas las dependencias)
-- GPU NVIDIA **opcional**: solo hace falta para reentrenar. Las figuras y tablas se
-  reproducen en CPU en segundos.
+- [`uv`](https://docs.astral.sh/uv/getting-started/installation/) (manages Python 3.11 and
+  all dependencies)
+- NVIDIA GPU **optional**: only needed for retraining. The figures and tables are
+  reproduced on CPU in seconds.
 
 ```bash
-git clone <URL-DEL-REPOSITORIO> Repo_git
+git clone <REPOSITORY-URL> Repo_git
 cd Repo_git
 uv sync --locked
 ```
 
-`uv sync` instala NumPy, SciPy, Matplotlib, PyTorch, torchvision, CVXPY y las herramientas
-de desarrollo. El entorno queda fijado por `uv.lock`.
+`uv sync` installs NumPy, SciPy, Matplotlib, PyTorch, torchvision, CVXPY, and the
+development tools. The environment is pinned by `uv.lock`.
 
 ---
 
-## Reproducir las figuras y tablas
+## Reproducing the figures and tables
 
 ```bash
 make reproduce
 ```
 
-o, sin `make` (Windows o cualquier shell):
+or, without `make` (Windows or any shell):
 
 ```bash
 uv run python scripts/reproduce.py
 ```
 
-La ejecución tarda unos segundos y escribe todo en `results/`:
+The run takes a few seconds and writes everything to `results/`:
 
 ```text
 results/
@@ -73,19 +73,19 @@ results/
 └── numbers/   results_numbers.tex · results_numbers.json
 ```
 
-Las tablas `.tex` son fragmentos `booktabs` listos para `\input`; los `.csv` y el `.json`
-permiten verificar los mismos números sin LaTeX. Los archivos de `results/` versionados en
-el repositorio son la referencia esperada: la suite de pruebas comprueba que una
-regeneración produce exactamente las mismas tablas y los mismos CSV.
+The `.tex` tables are `booktabs` fragments ready for `\input`; the `.csv` files and the
+`.json` allow verifying the same numbers without LaTeX. The `results/` files versioned in
+the repository are the expected reference: the test suite checks that a regeneration
+produces exactly the same tables and the same CSVs.
 
-### De dónde salen los datos
+### Where the data comes from
 
-`analysis/runs.csv` es la tabla congelada de métricas finales de los **610 runs** del
-artículo: 540 de E2 y 70 de E4, sobre 5 semillas, 2 datasets, 3 arquitecturas y los seis
-métodos del protocolo. Es el artefacto que consume el script de figuras y tablas.
+`analysis/runs.csv` is the frozen table of final metrics of the **610 runs** of the
+article: 540 from E2 and 70 from E4, over 5 seeds, 2 datasets, 3 architectures, and the
+six methods of the protocol. It is the artifact consumed by the figures-and-tables script.
 
-Los directorios crudos de cada run (checkpoints, historiales, ~9.8 GB) no se incluyen. Se
-regeneran entrenando; `analysis/runs.csv` se reconstruye con:
+The raw directories of each run (checkpoints, histories, ~9.8 GB) are not included. They
+are regenerated by training; `analysis/runs.csv` is rebuilt with:
 
 ```bash
 uv run python -m ram_experiments.cli analyze \
@@ -94,49 +94,50 @@ uv run python -m ram_experiments.cli analyze \
 
 ---
 
-## Verificación
+## Verification
 
 ```bash
-make check       # Ruff (lint + formato) + pytest completo (~12 min)
-make verify-227  # 227 comprobaciones matemáticas CPU/float64 (semilla 20261013)
-make e0          # E0 + E1 + regresiones de auditoría (~4 min, requiere CVXPY)
+make check       # Ruff (lint + format) + full pytest (~12 min)
+make verify-227  # 227 CPU/float64 mathematical checks (seed 20261013)
+make e0          # E0 + E1 + audit regressions (~4 min, requires CVXPY)
 ```
 
-`make verify-227` ejecuta `mathematical_checks/verify_mathematics.py` en un directorio
-temporal para no sobrescribir la salida histórica versionada. Debe reportar
+`make verify-227` runs `mathematical_checks/verify_mathematics.py` in a temporary
+directory to avoid overwriting the versioned historical output. It must report
 `"passed": 227`.
 
-`make e0` ejecuta la suite E0/E1 del paquete (proyección conjunta, oráculo CVXPY,
-gradiente NUC, normalización espectral, manejo de fallos y reanudación) y escribe
+`make e0` runs the package's E0/E1 suite (joint projection, CVXPY oracle, NUC gradient,
+spectral normalization, failure handling, and resumption) and writes
 `E0/E0_E1_report.json`.
 
-Las pruebas de `tests/test_reproducibility.py` comprueban, entre otras cosas, que:
+The tests in `tests/test_reproducibility.py` check, among other things, that:
 
-- las cuatro tablas y los tres CSV regenerados son idénticos a los versionados;
-- las tres figuras se escriben en PDF y PNG;
-- las cifras clave del artículo coinciden (`610` runs, `540` en E2, `70` en E4,
-  `180` runs restringidos y `17/36` celdas de calibración con energía similar).
+- the four regenerated tables and the three regenerated CSVs are identical to the
+  versioned ones;
+- the three figures are written in PDF and PNG;
+- the key numbers of the article match (`610` runs, `540` in E2, `70` in E4,
+  `180` constrained runs, and `17/36` calibration cells with similar energy).
 
 ---
 
-## Estructura del repositorio
+## Repository structure
 
 ```text
 Repo_git/
-├── src/ram_experiments/       # paquete: energía, proyección, métodos, datos, runner, CLI
-├── tests/                     # suite pytest (incluye la prueba de reproducibilidad)
+├── src/ram_experiments/       # package: energy, projection, methods, data, runner, CLI
+├── tests/                     # pytest suite (includes the reproducibility test)
 ├── scripts/
-│   ├── reproduce.py           # orquestador de figuras + tablas
-│   ├── resultados_articulo.py # figuras, tablas y cifras de E2/E4
-│   ├── tabla_arquitecturas.py # Tabla 1
-│   ├── run_parallel.py        # ejecución paralela de manifiestos en GPU
-│   └── worker_shim.py         # fijado de hilos por worker
-├── analysis/                  # runs.csv congelado + calibración + CSV de resultados
-├── configs/                   # protocolo y manifiestos de 610 runs (procedencia)
-├── mathematical_checks/       # script original de las 227 comprobaciones + salidas
-├── kaggle/                    # notebooks de ejecución en Kaggle (procedencia)
-├── docs/                      # implementación, enmiendas y guías de ejecución
-├── results/                   # figuras, tablas, cifras y CSV generados
+│   ├── reproduce.py           # figures + tables orchestrator
+│   ├── resultados_articulo.py # E2/E4 figures, tables, and numbers
+│   ├── tabla_arquitecturas.py # Table 1
+│   ├── run_parallel.py        # parallel execution of manifests on GPU
+│   └── worker_shim.py         # per-worker thread pinning
+├── analysis/                  # frozen runs.csv + calibration + result CSVs
+├── configs/                   # protocol and manifests of 610 runs (provenance)
+├── mathematical_checks/       # original script of the 227 checks + outputs
+├── kaggle/                    # Kaggle execution notebooks (provenance)
+├── docs/                      # implementation, amendments, and execution guides
+├── results/                   # generated figures, tables, numbers, and CSVs
 ├── Makefile
 ├── pyproject.toml
 └── uv.lock
@@ -144,10 +145,10 @@ Repo_git/
 
 ---
 
-## Reentrenar desde cero (opcional)
+## Retraining from scratch (optional)
 
-Requiere GPU NVIDIA y unos 9.8 GB de disco para los runs. Los datasets se descargan con
-`torchvision` y las particiones son deterministas.
+Requires an NVIDIA GPU and about 9.8 GB of disk for the runs. The datasets are downloaded
+with `torchvision` and the splits are deterministic.
 
 ```bash
 make prepare-data
@@ -159,56 +160,56 @@ uv run python -m ram_experiments.cli analyze \
 make reproduce
 ```
 
-Los manifiestos versionados conservan la huella de código (`code_fingerprint`) con la que
-se ejecutó el artículo; al regenerarlos se actualiza esa huella. El runner verifica la
-coincidencia y se detiene si los fuentes cambiaron, salvo `--skip-fingerprint-check`.
+The versioned manifests keep the code fingerprint (`code_fingerprint`) with which the
+article was run; regenerating them updates that fingerprint. The runner verifies the
+match and stops if the sources changed, unless `--skip-fingerprint-check` is given.
 
-Entorno de referencia del artículo:
+Reference environment of the article:
 
-| Componente | Valor |
+| Component | Value |
 |---|---|
 | GPU | NVIDIA GeForce RTX 5060 Laptop GPU (8 GB, `sm_120`) |
 | Python | 3.11.18 |
 | PyTorch | 2.15.0+cu132 |
 | CUDA | 13.2 |
-| Datos | MNIST y Fashion-MNIST (solo validación; test reservado) |
+| Data | MNIST and Fashion-MNIST (validation only; test held out) |
 
 ---
 
-## Protocolo y límites
+## Protocol and limits
 
-- Presupuesto global: `C_τ = {W : 2 Σ_l ‖W_l‖_* ≤ τ}` con `τ = α Ω(W_STD)` y
+- Global budget: `C_τ = {W : 2 Σ_l ‖W_l‖_* ≤ τ}` with `τ = α Ω(W_STD)` and
   `α ∈ {0.6, 0.8, 1.0}`.
-- Semillas: `42, 123, 456, 789, 1024`.
-- Arquitecturas: `3L`, `6L`, `9L` (235 146 / 248 682 / 266 618 parámetros).
-- Métodos: STD, WD, NUC, SN, ADMM y PSGD-M.
-- Todas las cifras son de **validación**; el conjunto de test no se evaluó.
-- Las diferencias se emparejan por semilla; la banda práctica de ±0.5 pp es descriptiva,
-  no una prueba de equivalencia.
-- En ADMM el modelo primario es `W`; `Z` y `Π_{C_τ}(W)` se reportan como secundarios.
-- La reproducibilidad de las figuras y tablas no depende de LaTeX ni de GPU.
+- Seeds: `42, 123, 456, 789, 1024`.
+- Architectures: `3L`, `6L`, `9L` (235,146 / 248,682 / 266,618 parameters).
+- Methods: STD, WD, NUC, SN, ADMM, and PSGD-M.
+- All numbers are **validation** numbers; the test set was not evaluated.
+- Differences are paired by seed; the practical ±0.5 pp band is descriptive,
+  not an equivalence test.
+- In ADMM the primary model is `W`; `Z` and `Π_{C_τ}(W)` are reported as secondary.
+- The reproducibility of the figures and tables depends on neither LaTeX nor a GPU.
 
 ---
 
-## Procedencia
+## Provenance
 
-- Repositorio de origen del artículo: <https://github.com/abelalv/energia-2>
-- Protocolo: `RAM-2026-10-13-v1`
-- Configuración congelada: `configs/ram_v1.json`
-- Manifiesto: `configs/main_manifest.jsonl` (610 runs)
-- Métricas: `analysis/runs.csv`
-- Comprobaciones matemáticas: `mathematical_checks/`
+- Source repository of the article: <https://github.com/abelalv/energia-2>
+- Protocol: `RAM-2026-10-13-v1`
+- Frozen configuration: `configs/ram_v1.json`
+- Manifest: `configs/main_manifest.jsonl` (610 runs)
+- Metrics: `analysis/runs.csv`
+- Mathematical checks: `mathematical_checks/`
 
-Las decisiones metodológicas y las enmiendas (proyección en `float32`, reanudación en
-CUDA) están documentadas en `docs/`.
+The methodological decisions and the amendments (`float32` projection, CUDA resumption)
+are documented in `docs/`.
 
 ---
 
-## Licencia
+## License
 
-Distribuido bajo la [Licencia MIT](LICENSE).
+Distributed under the [MIT License](LICENSE).
 
-## Citación
+## Citation
 
 ```bibtex
 @article{ramirezovalle2026graph,

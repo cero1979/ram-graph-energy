@@ -1,40 +1,40 @@
-# Ejecución en el Legion 5 con PhysicsNeMo
+# Running on the Legion 5 with PhysicsNeMo
 
-Guía para correr el protocolo `RAM-2026-10-13-v1` en el Lenovo Legion 5 16IAX10
-(Core Ultra 9 275HX, 24 núcleos, 32 GB, RTX 5060 Laptop 8 GB, arquitectura Blackwell
-`sm_120`) usando el contenedor de **NVIDIA PhysicsNeMo** como entorno de ejecución.
+Guide for running protocol `RAM-2026-10-13-v1` on the Lenovo Legion 5 16IAX10
+(Core Ultra 9 275HX, 24 cores, 32 GB, RTX 5060 Laptop 8 GB, Blackwell architecture
+`sm_120`) using the **NVIDIA PhysicsNeMo** container as the execution environment.
 
-> El algoritmo no cambia. Mismo batch 64, mismas semillas, float32 sin AMP ni TF32,
-> proyección en CPU (float32 por la enmienda del 2026-10-30, con auditoría float64). Lo que
-> cambia es dónde y cómo se lanza.
+> The algorithm does not change. Same batch 64, same seeds, float32 without AMP or TF32,
+> projection on CPU (float32 per the amendment of 2026-10-30, with a float64 audit). What
+> changes is where and how it is launched.
 
-## 1. Qué hace PhysicsNeMo aquí (y qué no)
+## 1. What PhysicsNeMo does here (and what it does not)
 
-| Usamos | Para qué |
+| We use | For what |
 |---|---|
-| Contenedor `nvcr.io/nvidia/physicsnemo/physicsnemo:26.08` | PyTorch + CUDA fijados y compatibles con Blackwell (base: PyTorch NGC 26.07, CUDA 13.3, Python 3.12). Evita pelear con ruedas de PyTorch para `sm_120`. |
-| `physicsnemo.utils.logging.PythonLogger` | Observador opcional: una línea por época y run (`--observer physicsnemo`), para seguir los workers por SSH. |
-| `physicsnemo.core.Module` (`.mdlus`) | Exportar los modelos finales W/Z/P(W) para reutilizarlos en otras herramientas de PhysicsNeMo (`make legion-export`). Se verifica ida y vuelta bit a bit. |
+| Container `nvcr.io/nvidia/physicsnemo/physicsnemo:26.08` | Pinned PyTorch + CUDA compatible with Blackwell (base: PyTorch NGC 26.07, CUDA 13.3, Python 3.12). Avoids fighting with PyTorch wheels for `sm_120`. |
+| `physicsnemo.utils.logging.PythonLogger` | Optional observer: one line per epoch and run (`--observer physicsnemo`), to follow the workers over SSH. |
+| `physicsnemo.core.Module` (`.mdlus`) | Exporting the final W/Z/P(W) models for reuse in other PhysicsNeMo tools (`make legion-export`). Bit-for-bit round trip is verified. |
 
-| No usamos | Por qué |
+| We do not use | Why |
 |---|---|
-| `StaticCaptureTraining`, AMP, CUDA graphs | El protocolo prohíbe AMP/TF32; las capturas además chocan con la proyección CPU por minibatch. |
-| `physicsnemo.models.mlp.FullyConnected` | Cambia inicialización y arquitectura; rompería el emparejamiento de inicializaciones entre métodos. |
-| `DistributedManager`, DDP | Cambian el batch efectivo (64). Paralelizamos con **procesos independientes**, uno por run. |
+| `StaticCaptureTraining`, AMP, CUDA graphs | The protocol forbids AMP/TF32; the captures also clash with the per-minibatch CPU projection. |
+| `physicsnemo.models.mlp.FullyConnected` | Changes initialization and architecture; it would break the pairing of initializations between methods. |
+| `DistributedManager`, DDP | They change the effective batch size (64). We parallelize with **independent processes**, one per run. |
 
-## 2. Preparar el host (una vez)
+## 2. Preparing the host (once)
 
-Recomendado: el **Ubuntu 26.04 nativo** del segundo disco. WSL2 funciona, pero añade una
-capa y por defecto limita la RAM visible; para los tiempos de E6 conviene el nativo.
+Recommended: the **native Ubuntu 26.04** on the second disk. WSL2 works, but adds a
+layer and by default limits the visible RAM; for the E6 timings the native one is better.
 
 ```bash
-# 1) Driver NVIDIA (módulos abiertos; Blackwell los requiere)
-sudo ubuntu-drivers list            # elige la rama más reciente "-open"
-sudo ubuntu-drivers install         # o: sudo apt install nvidia-driver-<rama>-open
+# 1) NVIDIA driver (open modules; Blackwell requires them)
+sudo ubuntu-drivers list            # choose the most recent "-open" branch
+sudo ubuntu-drivers install         # or: sudo apt install nvidia-driver-<branch>-open
 sudo reboot
-nvidia-smi                          # debe listar la RTX 5060 y "CUDA Version" >= 13.x
+nvidia-smi                          # must list the RTX 5060 and "CUDA Version" >= 13.x
 
-# 2) Docker Engine (repositorio oficial de Docker) y tu usuario en el grupo docker
+# 2) Docker Engine (official Docker repository) and your user in the docker group
 sudo usermod -aG docker "$USER" && newgrp docker
 
 # 3) NVIDIA Container Toolkit
@@ -46,111 +46,111 @@ curl -s -L https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-contai
 sudo apt-get update && sudo apt-get install -y nvidia-container-toolkit
 sudo nvidia-ctk runtime configure --runtime=docker
 sudo systemctl restart docker
-docker run --rm --gpus all ubuntu nvidia-smi    # prueba
+docker run --rm --gpus all ubuntu nvidia-smi    # test
 ```
 
-Guía oficial (versiones fijadas y otras distribuciones):
+Official guide (pinned versions and other distributions):
 <https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html>.
 
-**Driver y CUDA 13.3.** El contenedor 26.08 trae CUDA 13.3. En GPUs GeForce no hay
-compatibilidad hacia adelante: si el contenedor avisa que el driver es insuficiente,
-actualiza el driver o usa una etiqueta anterior cuya CUDA corresponda a tu driver
+**Driver and CUDA 13.3.** The 26.08 container ships CUDA 13.3. On GeForce GPUs there is no
+forward compatibility: if the container warns that the driver is insufficient,
+update the driver or use an earlier tag whose CUDA matches your driver
 (`RAM_IMAGE=nvcr.io/nvidia/physicsnemo/physicsnemo:<tag> make legion-up`). `make
-legion-check` lo detecta.
+legion-check` detects it.
 
-**Energía y sesiones largas.** Deja el Legion enchufado, en modo rendimiento y sin
-suspensión durante los runs. Lanza los comandos dentro de `tmux` cuando entres por SSH:
-si se corta la conexión, los workers siguen.
+**Power and long sessions.** Keep the Legion plugged in, in performance mode and with
+suspend disabled during the runs. Launch the commands inside `tmux` when you come in over SSH:
+if the connection drops, the workers keep going.
 
-## 3. Flujo de trabajo
+## 3. Workflow
 
 ```bash
 git clone git@github.com:abelalv/energia-2.git && cd energia-2
-git checkout feat/legion-physicsnemo        # mientras no esté fusionada
+git checkout feat/legion-physicsnemo        # while not yet merged
 
-make legion-up        # descarga la imagen, crea el contenedor "ram-legion" y prepara el paquete
-make legion-check     # GPU, sm_120, TF32, cuBLAS, determinismo bit a bit -> E6/hardware.json
-make legion-e0        # puerta E0/E1 + regresiones de auditoría; si falla, no sigas
-make legion-data      # descarga MNIST y Fashion-MNIST y crea los splits deterministas
+make legion-up        # downloads the image, creates the "ram-legion" container and prepares the package
+make legion-check     # GPU, sm_120, TF32, cuBLAS, bit-for-bit determinism -> E6/hardware.json
+make legion-e0        # E0/E1 gate + audit regressions; if it fails, do not continue
+make legion-data      # downloads MNIST and Fashion-MNIST and creates the deterministic splits
 
-make legion-pilot WORKERS=4                 # 36 runs de 5 épocas
-make legion-budget                          # horas estimadas por celda, con margen -> analysis/budget.json
+make legion-pilot WORKERS=4                 # 36 runs of 5 epochs
+make legion-budget                          # estimated hours per cell, with margin -> analysis/budget.json
 
-# Tras acordar el presupuesto con los autores:
+# After agreeing on the budget with the authors:
 make legion-run STAGE=E2 WORKERS=4
-make legion-run STAGE=E4 WORKERS=4          # necesita E2 completo (STD y ADMM 9L padre)
-make legion-export                          # opcional: .mdlus de PhysicsNeMo
-make legion-down                            # no borra runs/, data/ ni logs/
+make legion-run STAGE=E4 WORKERS=4          # needs E2 complete (STD and parent ADMM 9L)
+make legion-export                          # optional: PhysicsNeMo .mdlus
+make legion-down                            # does not delete runs/, data/ or logs/
 ```
 
-Seguimiento por SSH: `tail -f logs/E2-w0-observer.log`, `make legion-status` (uso de GPU),
-`ls runs/.claims` (runs en curso).
+Monitoring over SSH: `tail -f logs/E2-w0-observer.log`, `make legion-status` (GPU usage),
+`ls runs/.claims` (runs in progress).
 
-### Cuánto tarda
+### How long it takes
 
-Estimación antes del piloto (perfil float32, 4 workers): **4–10 h de reloj, 6–13 h con
-el margen del protocolo** (20 % operativo + 10 % de reserva). Con float64 serían 6–13 h
-(8–17 h con margen). PSGD-M (≈1.55 millones de proyecciones) y NUC (≈2.9 millones de
-pasos con SVD) son casi todo el costo; el resto suma 2–5 horas-worker. El número real lo
-da `make legion-budget` con los tiempos del piloto. Detalle en
+Estimate before the pilot (float32 profile, 4 workers): **4–10 h wall clock, 6–13 h with
+the protocol margin** (20 % operational + 10 % reserve). With float64 it would be 6–13 h
+(8–17 h with margin). PSGD-M (≈1.55 million projections) and NUC (≈2.9 million
+steps with SVD) are almost the entire cost; the rest adds 2–5 worker-hours. The real number
+comes from `make legion-budget` with the pilot timings. Details in
 [`ENMIENDA_2026-10-30_proyeccion_float32.md`](./ENMIENDA_2026-10-30_proyeccion_float32.md).
 
-### Cuántos workers
+### How many workers
 
-Cada run es pequeño: con batch 64 la GPU queda casi ociosa y la proyección de
-PSGD-M y ADMM corre en CPU. Por eso conviene **varios procesos sobre la misma GPU**
-(`scripts/run_parallel.py`), cada uno con su run completo, en una cola compartida con
-reservas atómicas (`runs/.claims/`):
+Each run is small: with batch 64 the GPU sits almost idle and the PSGD-M and ADMM
+projection runs on the CPU. That is why **several processes on the same GPU**
+(`scripts/run_parallel.py`) make sense, each with its full run, in a shared queue with
+atomic claims (`runs/.claims/`):
 
-- Empieza con `WORKERS=4` en el piloto y mira `make legion-status`. Estimación, no
-  medida: ~0.6–0.8 GB de VRAM por worker (contexto CUDA + datos residentes), así que la
-  memoria de la GPU no es el límite; lo es la CPU.
-- Los hilos BLAS se reparten solos: 24 núcleos / `WORKERS`.
-- La concurrencia no cambia los resultados de cada run (kernels deterministas, ver
-  `make legion-check`), pero **sí los tiempos**. Para los costos de E6 mide un piloto
-  perfilado aparte con `WORKERS=1`. Cada run guarda `concurrent_workers` en su entorno.
+- Start with `WORKERS=4` on the pilot and watch `make legion-status`. Estimate, not
+  measurement: ~0.6–0.8 GB of VRAM per worker (CUDA context + resident data), so GPU
+  memory is not the limit; the CPU is.
+- The BLAS threads divide up on their own: 24 cores / `WORKERS`.
+- Concurrency does not change each run's results (deterministic kernels, see
+  `make legion-check`), but it **does** change the timings. For the E6 costs measure a
+  separate profiled pilot with `WORKERS=1`. Each run saves `concurrent_workers` in its environment.
 
-## 4. Reglas que no cambian
+## 4. Rules that do not change
 
-- **Una sola plataforma para todo el benchmark.** No mezcles runs del Legion y de Kaggle
-  en E2–E4: E6 exige la misma máquina y el perfil numérico debe ser uno solo.
-- **Manifiesto congelado.** El runner compara la huella de código del manifiesto con las
-  fuentes y se niega a ejecutar si no coinciden. Si cambias `src/`, `pyproject.toml` o
-  `uv.lock`, regenera con `make legion-manifests` (antes de lanzar, nunca a mitad).
-- **Test bloqueado.** No uses `--allow-test`; el test se evalúa una vez con
-  `evaluate-test --confirm-frozen` tras congelar la selección.
-- **Disco.** Cada run guarda snapshots en las épocas 0, 3, 8, 15 y 25. Estimación para la
-  suite completa: 10–15 GB.
+- **A single platform for the whole benchmark.** Do not mix Legion and Kaggle runs
+  in E2–E4: E6 requires the same machine and the numerical profile must be a single one.
+- **Frozen manifest.** The runner compares the manifest's code fingerprint with the
+  sources and refuses to execute if they do not match. If you change `src/`, `pyproject.toml` or
+  `uv.lock`, regenerate with `make legion-manifests` (before launching, never midway).
+- **Test locked.** Do not use `--allow-test`; the test set is evaluated once with
+  `evaluate-test --confirm-frozen` after freezing the selection.
+- **Disk.** Each run saves snapshots at epochs 0, 3, 8, 15 and 25. Estimate for the
+  full suite: 10–15 GB.
 
-## 5. Dentro del contenedor
+## 5. Inside the container
 
-`legion/container.sh up` crea un contenedor persistente (`sleep infinity`) que:
+`legion/container.sh up` creates a persistent container (`sleep infinity`) that:
 
-- monta el repositorio en `/workspace/energia-2` y corre con tu UID/GID (los archivos
-  quedan a tu nombre en el host);
-- importa el paquete desde `src/` con `PYTHONPATH`, sin instalar nada encima del torch de
-  la imagen; solo añade CVXPY al sitio de usuario (`.container-home/`, ignorado por Git)
-  para el oráculo de E0. Es la misma excepción a `uv` que Kaggle/Colab
+- mounts the repository at `/workspace/energia-2` and runs with your UID/GID (files
+  stay owned by you on the host);
+- imports the package from `src/` via `PYTHONPATH`, without installing anything on top of the
+  image's torch; it only adds CVXPY to the user site (`.container-home/`, ignored by Git)
+  for the E0 oracle. It is the same exception to `uv` as Kaggle/Colab
   (`CONSTITUTION.md` §3);
-- fija `CUBLAS_WORKSPACE_CONFIG=:4096:8` antes de iniciar CUDA y registra
-  `RAM_CONTAINER_IMAGE` y `RAM_EXECUTION_HOST` en el `environment` de cada run.
+- sets `CUBLAS_WORKSPACE_CONFIG=:4096:8` before CUDA starts and records
+  `RAM_CONTAINER_IMAGE` and `RAM_EXECUTION_HOST` in each run's `environment`.
 
-Comandos sueltos: `legion/container.sh exec <cmd>`, `legion/container.sh shell`.
+One-off commands: `legion/container.sh exec <cmd>`, `legion/container.sh shell`.
 
-## 6. Problemas frecuentes
+## 6. Common problems
 
-| Síntoma | Causa probable | Qué hacer |
+| Symptom | Likely cause | What to do |
 |---|---|---|
-| `no kernel image is available for execution on the device` | PyTorch sin kernels `sm_120` | Usa el contenedor (no un torch antiguo del sistema); `make legion-check` lo marca como `fail`. |
-| `CUDA driver version is insufficient` | Driver más viejo que la CUDA de la imagen | Actualiza el driver o fija una etiqueta anterior con `RAM_IMAGE`. |
-| `could not select device driver "" with capabilities: [[gpu]]` | Falta el Container Toolkit o no se reinició Docker | Repite el paso 3 de §2. |
-| `permission denied ... docker.sock` | Usuario fuera del grupo `docker` | `sudo usermod -aG docker $USER` y vuelve a entrar. |
-| `manifest code fingerprint does not match` | Cambiaste código después de generar el manifiesto | `make legion-manifests` (y documenta el cambio). |
-| `determinismo: fail` en `legion-check` | Kernels no deterministas o variable de cuBLAS ausente | No lances el benchmark; revisa el entorno antes. |
+| `no kernel image is available for execution on the device` | PyTorch without `sm_120` kernels | Use the container (not an old system torch); `make legion-check` flags it as `fail`. |
+| `CUDA driver version is insufficient` | Driver older than the image's CUDA | Update the driver or pin an earlier tag with `RAM_IMAGE`. |
+| `could not select device driver "" with capabilities: [[gpu]]` | Container Toolkit missing or Docker not restarted | Repeat step 3 of §2. |
+| `permission denied ... docker.sock` | User outside the `docker` group | `sudo usermod -aG docker $USER` and log back in. |
+| `manifest code fingerprint does not match` | You changed code after generating the manifest | `make legion-manifests` (and document the change). |
+| `determinism: fail` in `legion-check` | Non-deterministic kernels or missing cuBLAS variable | Do not launch the benchmark; review the environment first. |
 
-## 7. Alternativa sin Docker: `uv` nativo (aplicada)
+## 7. Alternative without Docker: native `uv` (applied)
 
-Desde el 2026-10-30 `uv.lock` instala torch 2.15 desde PyPI, cuya rueda para Linux trae
-CUDA 13.2 con kernels `sm_120`. En el Ubuntu del Legion (o en WSL2) basta con
-`make install` y los objetivos `make local-*`. Guía completa:
+Since 2026-10-30, `uv.lock` installs torch 2.15 from PyPI, whose Linux wheel ships
+CUDA 13.2 with `sm_120` kernels. On the Legion's Ubuntu (or on WSL2),
+`make install` and the `make local-*` targets are enough. Full guide:
 [`escritorio_uv.md`](./escritorio_uv.md).

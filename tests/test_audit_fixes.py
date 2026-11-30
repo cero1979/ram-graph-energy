@@ -1,7 +1,7 @@
-"""Regresiones de la auditoría del 2026-10-29 y de la adaptación a Legion/PhysicsNeMo.
+"""Regressions from the 2026-10-29 audit and from the Legion/PhysicsNeMo adaptation.
 
-Cada prueba fija un defecto concreto encontrado al comparar el código con el
-manuscrito, la especificación y el protocolo (ver docs/AUDITORIA_2026-10-29.md).
+Each test pins a concrete defect found when comparing the code against the
+manuscript, the specification and the protocol (see docs/AUDITORIA_2026-10-29.md).
 """
 
 from __future__ import annotations
@@ -54,7 +54,7 @@ def _tight_tau(factor: float = 0.6) -> float:
     return factor * omega([layer.weight.detach().numpy() for layer in model.layers])
 
 
-# --- SN: medir no debe ejecutar iteraciones de potencia ---------------------------
+# --- SN: measuring must not run power iterations -----------------------------------
 
 
 def test_sn_measurement_does_not_mutate_power_iteration_state():
@@ -68,10 +68,10 @@ def test_sn_measurement_does_not_mutate_power_iteration_state():
     effective_state_dict(model)
     assert torch.equal(u_before, vectors._u)
     assert torch.equal(v_before, vectors._v)
-    assert model.training  # el modo se restaura
+    assert model.training  # the mode is restored
 
 
-# --- Datos: lotes residentes idénticos al DataLoader -----------------------------
+# --- Data: resident batches identical to the DataLoader ----------------------------
 
 
 def test_device_batches_match_dataloader_exactly():
@@ -86,7 +86,7 @@ def test_device_batches_match_dataloader_exactly():
         assert torch.equal(y_fast, y_slow)
 
 
-# --- Proyección: errores trazables y remedición del dtype devuelto ---------------
+# --- Projection: traceable errors and remeasuring of the returned dtype ------------
 
 
 def test_projection_rejects_non_finite_input():
@@ -109,10 +109,10 @@ def test_float32_copy_is_remeasured_and_retried(monkeypatch):
     _, record = project_joint_torch(weights, tau)
     assert record["measured_dtype"].endswith("float32")
     assert record["feasible"]
-    # Con tolerancia cero, el exceso de redondeo de la copia float32 fuerza el reintento.
+    # With zero tolerance, the rounding excess of the float32 copy forces the retry.
     monkeypatch.setattr(projection_module, "feasibility_tolerance", lambda _tau: 0.0)
     outputs, record = project_joint_torch(weights, tau)
-    if record["retry"] is None:  # pragma: no cover - depende del redondeo de LAPACK
+    if record["retry"] is None:  # pragma: no cover - depends on LAPACK rounding
         pytest.skip("first float32 copy was already exactly feasible on this BLAS")
     retry = record["retry"]
     assert retry["correction"] == pytest.approx(2.0 * retry["first_raw_violation"])
@@ -130,7 +130,7 @@ def test_allocation_zero_reference_is_flagged():
     assert not fallback
 
 
-# --- Entrenamiento: checkpoints, fallos y reanudación ----------------------------
+# --- Training: checkpoints, failures and resumption ---------------------------------
 
 
 def test_numerical_failure_keeps_last_valid_checkpoint(tmp_path: Path):
@@ -142,7 +142,7 @@ def test_numerical_failure_keeps_last_valid_checkpoint(tmp_path: Path):
     initial = torch.load(tmp_path / "boom" / "checkpoints" / "epoch_000.pt", weights_only=False)
     assert valid["epoch"] == 0
     for key in valid["model"]:
-        # El checkpoint de reanudación sigue siendo el estado de frontera válido.
+        # The resume checkpoint is still the valid boundary state.
         assert torch.equal(valid["model"][key], initial["model"][key])
     failure = torch.load(tmp_path / "boom" / "failure_state.pt", weights_only=False)
     assert failure["state_is_mid_epoch"]
@@ -169,7 +169,7 @@ def test_psgd_m_binding_budget_is_feasible_after_every_projection(tmp_path: Path
     assert [record["phase"] for record in active] == ["transition"] * 5 + ["fixed"]
     assert active[-1]["tau"] == pytest.approx(tau)
     for record in active:
-        assert record["projection_count"] == 1 + 6  # entrada de época + 6 minibatches
+        assert record["projection_count"] == 1 + 6  # epoch entry + 6 minibatches
         assert record["projection_max_raw_violation"] <= feasibility_tolerance(record["tau"])
         assert record["violation_W"] <= feasibility_tolerance(record["tau"])
 
@@ -201,7 +201,7 @@ def test_resume_discards_epoch_records_after_the_checkpoint(tmp_path: Path):
     bundle = synthetic_bundle(n_train=32, n_val=16, n_test=16, seed=8)
     run_dir = tmp_path / "dup"
     train_run(bundle, _config("STD", epochs=1), run_dir, device="cpu")
-    # Simula una caída tras escribir la época 2 pero antes de guardar su checkpoint.
+    # Simulates a crash after writing epoch 2 but before saving its checkpoint.
     with (run_dir / "epochs.jsonl").open("a", encoding="utf-8") as handle:
         handle.write(json.dumps({"epoch": 2, "phase": "train"}) + "\n")
     result = train_run(bundle, _config("STD", epochs=2), run_dir, device="cpu", resume=True)
@@ -221,7 +221,7 @@ def test_admm_records_e3_certificates_and_full_gradient(tmp_path: Path):
     last = result.metrics[-1]
     for scope in ("certificate_current_tau", "certificate_final_tau"):
         certificate = last[scope]
-        # Proposición 9: violación directa <= cota nuclear <= cota dimensional.
+        # Proposition 9: direct violation <= nuclear bound <= dimensional bound.
         assert certificate["violation"] <= certificate["nuclear_bound"] + 1e-9
         assert certificate["nuclear_bound"] <= certificate["dimension_bound"] + 1e-9
     gradient = last["full_gradient"]
@@ -231,7 +231,7 @@ def test_admm_records_e3_certificates_and_full_gradient(tmp_path: Path):
     assert gradient["s_norm"] == pytest.approx(last["dual_residual"], rel=1e-5)
 
 
-# --- Runner: huella de código y cola compartida ----------------------------------
+# --- Runner: code fingerprint and shared queue --------------------------------------
 
 
 def test_fingerprint_guard_blocks_stale_manifest(tmp_path: Path):
@@ -254,7 +254,7 @@ def test_claims_are_exclusive_and_stale_claims_recover(tmp_path: Path):
     assert _try_claim(tmp_path, "run-b") is not None
 
 
-# --- Calibración WD/NUC -------------------------------------------------------
+# --- WD/NUC calibration ---------------------------------------------------------
 
 
 def test_calibration_tie_tolerance_and_order():
@@ -265,7 +265,7 @@ def test_calibration_tie_tolerance_and_order():
     assert _apply_selection_rule([]) is None
 
 
-# --- Entorno e integración PhysicsNeMo ------------------------------------------
+# --- Environment and PhysicsNeMo integration ----------------------------------------
 
 
 def test_env_check_runs_on_cpu(tmp_path: Path):
@@ -297,7 +297,7 @@ def test_physicsnemo_export_roundtrip(tmp_path: Path):
     assert manifest["all_roundtrips_identical"]
 
 
-# --- Enmienda 2026-10-30: proyección float32 ------------------------------------
+# --- Amendment 2026-10-30: float32 projection ---------------------------------------
 
 
 def test_float32_profile_retry_path(monkeypatch):
@@ -311,7 +311,7 @@ def test_float32_profile_retry_path(monkeypatch):
     assert record["feasible"]
     monkeypatch.setattr(projection_module, "feasibility_tolerance", lambda _tau: 0.0)
     outputs, record = project_joint_torch(weights, tau, policy=policy, measurement="bound")
-    if record["retry"] is None:  # pragma: no cover - depende del redondeo de LAPACK
+    if record["retry"] is None:  # pragma: no cover - depends on LAPACK rounding
         pytest.skip("first float32 copy was already exactly feasible on this BLAS")
     retry = record["retry"]
     assert record["measurement"] == "exact_float64"
@@ -375,14 +375,14 @@ def test_psgd_m_float32_uses_certified_bound_and_float64_profile_still_runs(tmp_
     for record in high.metrics:
         if record["tau"] is not None:
             assert record["violation_W"] <= feasibility_tolerance(record["tau"])
-    # Los dos perfiles resuelven el mismo problema: trayectorias cercanas, no idénticas.
+    # Both profiles solve the same problem: close trajectories, not identical ones.
     f32 = torch.load(tmp_path / "f32" / "final.pt", weights_only=False)["W"]
     f64 = torch.load(tmp_path / "f64" / "final.pt", weights_only=False)["W"]
     for key in f32:
         assert torch.allclose(f32[key], f64[key], atol=1e-3)
 
 
-# --- Presupuesto desde el piloto ------------------------------------------------
+# --- Budget from the pilot -------------------------------------------------------
 
 
 def test_budget_from_pilot_matches_hand_calculation(tmp_path: Path):
@@ -398,7 +398,7 @@ def test_budget_from_pilot_matches_hand_calculation(tmp_path: Path):
     for run in pilot:
         run_dir = tmp_path / "runs" / run.stage / run.run_id()
         run_dir.mkdir(parents=True)
-        elapsed, lines = 5.0, []  # 5 s de preparación en la época 1 (se descarta)
+        elapsed, lines = 5.0, []  # 5 s of setup in epoch 1 (discarded)
         for epoch in range(1, 6):
             active = run.uses_budget and epoch > 3
             elapsed += 3.0 if (run.method == "PSGD-M" and active) else 1.0
@@ -413,8 +413,8 @@ def test_budget_from_pilot_matches_hand_calculation(tmp_path: Path):
         )
     report = estimate_budget(pilot_path, main_path, run_root=tmp_path / "runs")
     scale = math.ceil(50_000 / 64) / math.ceil(10_000 / 64)
-    # (STD+WD+NUC+SN = 360 runs + ADMM E2/E4 = 150 runs) x 25 épocas a 1 s,
-    # 10 continuaciones x 75 épocas a 1 s, PSGD-M 90 x (3 x 1 s + 22 x 3 s).
+    # (STD+WD+NUC+SN = 360 runs + ADMM E2/E4 = 150 runs) x 25 epochs at 1 s,
+    # 10 continuations x 75 epochs at 1 s, PSGD-M 90 x (3 x 1 s + 22 x 3 s).
     expected = scale * ((360 + 150) * 25 + 10 * 75 + 90 * (3 + 66)) / 3600
     assert report["serial_worker_hours"]["mean"] == pytest.approx(expected)
     assert report["wall_hours"]["mean"] == pytest.approx(expected / 2)
@@ -429,8 +429,8 @@ def test_env_check_require_cuda_fails_without_gpu():
 
     from ram_experiments.hardware import hardware_report
 
-    if torch.cuda.is_available():  # pragma: no cover - en una máquina con GPU
-        pytest.skip("hay GPU: el caso sin CUDA no aplica")
+    if torch.cuda.is_available():  # pragma: no cover - on a machine with a GPU
+        pytest.skip("GPU present: the no-CUDA case does not apply")
     report = hardware_report(device="auto", run_smoke=False, require_cuda=True)
     assert report["status"] == "fail"
     assert any(item["check"] == "cuda" and item["status"] == "fail" for item in report["checks"])
@@ -444,7 +444,7 @@ def test_pid_alive_probe_has_no_side_effects():
     assert not _pid_alive(None)
 
 
-# --- SVD de NUC por backend y orden mixto ---------------------------------------
+# --- NUC SVD per backend and mixed order --------------------------------------------
 
 
 @pytest.mark.parametrize("backend", ["train", "cpu", "cuda-gesvd", "cuda-gesvdj"])
@@ -457,7 +457,7 @@ def test_nuclear_norm_backends_agree_in_value_and_gradient(backend):
     reference = base.clone().double().requires_grad_(True)
     nuclear_norm_torch(reference).backward()
     q, _, vh = torch.linalg.svd(reference.detach(), full_matrices=False)
-    assert torch.allclose(reference.grad, q @ vh, atol=1e-10)  # gradiente analítico U V^T
+    assert torch.allclose(reference.grad, q @ vh, atol=1e-10)  # analytical gradient U V^T
     matrix = base.clone().to(device).requires_grad_(True)
     value = nuclear_norm_torch(matrix, backend)
     value.backward()
@@ -507,4 +507,4 @@ def test_mixed_order_alternates_cpu_and_gpu_heavy_methods(tmp_path: Path):
     assert sorted(cost) == sorted(mixed) and len(mixed) == 610
     first = mixed[:6]
     assert any("PSGD-M" in run for run in first) and any("-NUC-" in run for run in first)
-    assert all("PSGD-M" in run for run in cost[:6])  # el orden por costo los agrupa
+    assert all("PSGD-M" in run for run in cost[:6])  # the cost order groups them together

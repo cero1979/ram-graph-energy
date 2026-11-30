@@ -1,27 +1,27 @@
 # analysis/
 
-Métricas agregadas de los 610 runs del artículo (540 de E2 y 70 de E4).
+Aggregated metrics for the paper's 610 runs (540 from E2 and 70 from E4).
 
-| Archivo | Origen |
+| File | Origin |
 |---|---|
-| `runs.csv` | Salida de `ram-experiments analyze` sobre los directorios de run. Una fila por run con `W`, `Z` y `Π_{C_τ}(W)` (columnas `w_*`, `z_*`, `pw_*`). |
-| `calibration_selection.json` | Coeficiente WD/NUC seleccionado por la regla preregistrada para cada dataset, arquitectura y `α`. |
-| `E2_calibration.csv` | Distancia `|Ω/τ − 1|` y coeficiente elegido por celda (Tabla 4 del artículo). |
-| `E2_paired_differences.csv` | Diferencias emparejadas por semilla para E2 (Tabla 3). |
-| `E4_paired_differences.csv` | Diferencias emparejadas por semilla para E4 (Tabla 5). |
-| `budget.json` | Presupuesto de cómputo medido a partir del piloto. |
-| `analyze.log` | Registro de la ejecución de `analyze` que produjo `runs.csv`. |
+| `runs.csv` | Output of `ram-experiments analyze` over the run directories. One row per run with `W`, `Z` and `Π_{C_τ}(W)` (columns `w_*`, `z_*`, `pw_*`). |
+| `calibration_selection.json` | WD/NUC coefficient selected by the preregistered rule for each dataset, architecture and `α`. |
+| `E2_calibration.csv` | Distance `|Ω/τ − 1|` and chosen coefficient per cell (Table 4 of the paper). |
+| `E2_paired_differences.csv` | Per-seed paired differences for E2 (Table 3). |
+| `E4_paired_differences.csv` | Per-seed paired differences for E4 (Table 5). |
+| `budget.json` | Compute budget measured from the pilot. |
+| `analyze.log` | Log of the `analyze` execution that produced `runs.csv`. |
 
-`runs.csv` es el artefacto de entrada de `scripts/resultados_articulo.py`. Los directorios
-crudos de cada run (checkpoints e historiales, ~9.8 GB) no se versionan; se regeneran
-entrenando y `ram-experiments analyze` vuelve a escribir este CSV.
+`runs.csv` is the input artifact for `scripts/resultados_articulo.py`. The raw directories
+of each run (checkpoints and histories, ~9.8 GB) are not versioned; they are regenerated
+by training, and `ram-experiments analyze` rewrites this CSV.
 
-Columnas principales de `runs.csv`:
+Main columns of `runs.csv`:
 
 - `run_id`, `stage` (`E2`/`E4`), `dataset`, `architecture`, `seed`, `method`, `alpha`,
   `reg_lambda`, `allocation`, `epochs`;
-- `w_*`: modelo primario (ADMM) o único;
-- `z_*` y `pw_*`: iterado `Z` y proyección `Π_{C_τ}(W)` en ADMM;
+- `w_*`: primary (ADMM) or only model;
+- `z_*` and `pw_*`: iterate `Z` and projection `Π_{C_τ}(W)` in ADMM;
 - `*_val_loss`, `*_val_accuracy`, `*_omega`, `*_violation`, `*_feasible`.
 
-Todas las métricas son de **validación**; el test oficial no se evaluó.
+All metrics are **validation** metrics; the official test set was not evaluated.

@@ -1,11 +1,11 @@
-"""RAM Graph Energy — prueba de humo."""
+"""RAM Graph Energy — smoke test."""
 
 from __future__ import annotations
 
 import ram_experiments
 
 
-def test_el_paquete_expone_una_version() -> None:
+def test_the_package_exposes_a_version() -> None:
     # Arrange / Act
     version = getattr(ram_experiments, "__version__", None)
 

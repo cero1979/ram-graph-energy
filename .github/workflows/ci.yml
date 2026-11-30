@@ -13,17 +13,17 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
-      - name: Instalar entorno fijado
+      - name: Install pinned environment
         run: uv sync --locked
-      - name: Lint y formato
+      - name: Lint and format
         run: |
           uv run ruff check .
           uv run ruff format --check .
-      - name: Reproducir figuras y tablas
+      - name: Reproduce figures and tables
         run: uv run python scripts/reproduce.py
-      - name: Comprobar reproducibilidad byte a byte
+      - name: Check byte-for-byte reproducibility
         run: uv run pytest tests/test_reproducibility.py
-      - name: 227 comprobaciones matemáticas
+      - name: 227 mathematical checks
         run: |
           tmp=$(mktemp -d)
           cp mathematical_checks/verify_mathematics.py "$tmp/"

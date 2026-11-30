@@ -1,7 +1,7 @@
 [project]
 name = "ram-graph-energy"
 version = "1.0.0"
-description = "Código y datos agregados para reproducir las figuras y tablas del artículo sobre cotas de energía de grafos y presupuestos globales de norma nuclear en MLPs (protocolo RAM-2026-10-13-v1)."
+description = "Code and aggregated data to reproduce the figures and tables of the article on graph energy bounds and global nuclear-norm budgets in MLPs (protocol RAM-2026-10-13-v1)."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -24,9 +24,9 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Mathematics",
     "Typing :: Typed",
 ]
-# torch se instala desde PyPI: en Linux x86-64 la rueda trae CUDA; en Windows y macOS
-# es solo CPU. La reproducción de figuras y tablas no necesita torch; el paquete
-# completo (entrenamiento y verificaciones E0/E1) sí.
+# torch is installed from PyPI: on Linux x86-64 the wheel ships CUDA; on Windows and
+# macOS it is CPU-only. Reproducing the figures and tables does not need torch; the
+# full package (training and E0/E1 verifications) does.
 dependencies = [
     "matplotlib>=3.9",
     "numpy>=1.26",
@@ -37,7 +37,7 @@ dependencies = [
 
 [project.optional-dependencies]
 oracle = ["cvxpy>=1.5"]
-# Observador de épocas y exportación .mdlus (ram_experiments.integrations.physicsnemo).
+# Epoch observer and .mdlus export (ram_experiments.integrations.physicsnemo).
 physicsnemo = ["nvidia-physicsnemo>=2.2"]
 
 [project.scripts]
@@ -72,7 +72,7 @@ extend-exclude = ["mathematical_checks", "results", "kaggle"]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "C4"]
 
 [tool.ruff.lint.per-file-ignores]
-# Plantillas LaTeX largas y símbolos matemáticos intencionales.
+# Long LaTeX templates and intentional mathematical symbols.
 "scripts/resultados_articulo.py" = ["E501", "RUF001", "RUF002", "RUF003"]
 "scripts/make_kaggle_notebooks.py" = ["E501"]
 
@@ -86,5 +86,5 @@ quote-style = "double"
 testpaths = ["tests"]
 addopts = "-q"
 markers = [
-    "slow: comprobaciones numéricas completas (E0/E1, varios minutos)",
+    "slow: full numerical checks (E0/E1, several minutes)",
 ]

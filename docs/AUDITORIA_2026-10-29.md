@@ -1,140 +1,140 @@
-# Auditoría código ↔ artículo — 29 de octubre de 2026
+# Code ↔ paper audit — October 29, 2026
 
-Protocolo `RAM-2026-10-13-v1`. Rama `feat/legion-physicsnemo`, sobre `main@bcd77eb`.
+Protocol `RAM-2026-10-13-v1`. Branch `feat/legion-physicsnemo`, on top of `main@bcd77eb`.
 
-**Pregunta auditada.** ¿El paquete `ram_experiments` implementa lo que afirma el
-manuscrito revisado (`manuscript/manuscrito_RAM.tex` y `sections/01–03`) y lo que
-fijan los documentos que lo operacionalizan (`MATHEMATICAL_IMPLEMENTATION_SPECIFICATION.md`,
+**Audited question.** Does the `ram_experiments` package implement what the revised
+manuscript claims (`manuscript/manuscrito_RAM.tex` and `sections/01–03`) and what is
+fixed by the documents that operationalize it (`MATHEMATICAL_IMPLEMENTATION_SPECIFICATION.md`,
 `EXPERIMENTAL_PROTOCOL.md`, `CLAIMS_AND_EVIDENCE_MATRIX.md`)?
 
-**Veredicto corto.** El núcleo matemático coincide con el artículo: Ω, A(W), E(A), la
-proyección conjunta (Prop. 6), la proyección espectral (Prop. 7), el ADMM escalado con su
-orden de actualización y el reescalado del dual (§5), los certificados de la Prop. 9, el
-calendario 3/5/17 y el inventario 540 + 60 + 10. Las desviaciones encontradas estaban en
-la **instrumentación** (medición, checkpoints, fallos, identidad de los runs) y en la
-**severidad de E0**, no en las fórmulas. Las de impacto alto o medio quedaron corregidas
-en esta rama; lo que falta es trabajo de análisis (E3–E6) ya marcado como pendiente.
+**Short verdict.** The mathematical core matches the paper: Ω, A(W), E(A), the
+joint projection (Prop. 6), the spectral projection (Prop. 7), the scaled ADMM with its
+update order and the dual rescaling (§5), the certificates of Prop. 9, the
+3/5/17 schedule and the 540 + 60 + 10 inventory. The deviations found were in the
+**instrumentation** (measurement, checkpoints, failures, run identity) and in the
+**severity of E0**, not in the formulas. Those of high or medium impact were corrected
+on this branch; what remains is analysis work (E3–E6) already marked as pending.
 
-No hay resultados de benchmark: nada de esta auditoría es evidencia sobre ADMM.
+There are no benchmark results: nothing in this audit is evidence about ADMM.
 
 ---
 
-## 1. Qué se hizo y con qué
+## 1. What was done and with what
 
-| Paso | Detalle |
+| Step | Detail |
 |---|---|
-| Integridad del paquete de traspaso | Los 41 archivos de `SHA256SUMS.json` coinciden; `recorded_results.json` registra 227/227 comprobaciones aprobadas. |
-| Lectura cruzada | Manuscrito (secciones 1–7), especificación §1–§8, protocolo E0–E6, matriz AF01–AF15 contra los 12 módulos de `src/`. |
-| Suite original | 39/39 pruebas aprobadas sobre `bcd77eb`. |
-| Sondas dirigidas | Script que ejecuta sobre el código original cada sospecha (SN, NaN, copia float32, fallo numérico, checkpoints). Resultados en §4. |
-| Suite tras los cambios | 59/59 pruebas: E0 24 (4 casos de oráculo CVXPY), E1 4, regresiones de auditoría 17, entrenamiento 13, humo 1. Ruff limpio. |
-| Entorno de verificación | CPU x86-64, Python 3.11, PyTorch 2.15.0 (rueda de PyPI; el índice CPU de `uv.lock` no era accesible desde el entorno de auditoría), NumPy 2.4.6, CVXPY 1.9.3, nvidia-physicsnemo 2.2.2. |
-| **No verificado** | Ejecución en la RTX 5060, el contenedor Docker de PhysicsNeMo y datos MNIST/Fashion-MNIST reales. Eso lo cubre `make legion-check` + `make legion-e0` en el Legion (ver `docs/legion.md`). |
+| Handoff-package integrity | All 41 files in `SHA256SUMS.json` match; `recorded_results.json` records 227/227 checks passed. |
+| Cross-reading | Manuscript (sections 1–7), specification §1–§8, protocol E0–E6, matrix AF01–AF15 against the 12 modules in `src/`. |
+| Original suite | 39/39 tests passed on `bcd77eb`. |
+| Targeted probes | Script that runs every suspicion against the original code (SN, NaN, float32 copy, numerical failure, checkpoints). Results in §4. |
+| Suite after the changes | 59/59 tests: E0 24 (4 CVXPY oracle cases), E1 4, audit regressions 17, training 13, smoke 1. Ruff clean. |
+| Verification environment | x86-64 CPU, Python 3.11, PyTorch 2.15.0 (PyPI wheel; the CPU index of `uv.lock` was not reachable from the audit environment), NumPy 2.4.6, CVXPY 1.9.3, nvidia-physicsnemo 2.2.2. |
+| **Not verified** | Execution on the RTX 5060, the PhysicsNeMo Docker container and real MNIST/Fashion-MNIST data. That is covered by `make legion-check` + `make legion-e0` on the Legion (see `docs/legion.md`). |
 
 ---
 
-## 2. Lo que coincide con el artículo
+## 2. What matches the paper
 
-| Elemento del artículo | Dónde | Código | Estado |
+| Element of the paper | Where | Code | Status |
 |---|---|---|---|
-| Ω(W) = 2 Σ‖W_ℓ‖_*, τ = 2 ⇒ Σ‖W_ℓ‖_* ≤ 1 | ec. (2), §3 | `energy.omega`, `test_factor_of_two_in_budget` | ✅ |
-| A(W) simétrica, con signo, bloques consecutivos, sin biases; E(A) = ‖A‖_* | ec. (1)–(2) | `energy.graph_adjacency`, `graph_energy` | ✅ |
-| Ω/2 ≤ E(A) ≤ Ω; contraejemplo E = 2√2, Ω = 4 | Prop. 1 | `test_graph_energy_counterexample`, `test_energy_bounds_and_dimension_counts` | ✅ |
-| D = 394, 554, 730; parámetros 235 146 / 248 682 / 266 618 | §3, Tabla 1 | `energy.dimension_counts` (recalculado) | ✅ |
-| Proyección conjunta: umbral común, casos interior / τ = 0 / borde, j\* por ordenamiento | Prop. 6 y ec. de j\* | `projection._project_singular_values` | ✅ |
-| t = 2ν/ρ y convención registrada | §4 | `threshold_convention` en cada registro | ✅ |
-| Proyección espectral = recorte de valores singulares, ≠ reescalado | Prop. 7 | `project_spectral`, `test_spectral_projection_diag_2_1` | ✅ |
-| Rango efectivo por entropía, r_eff(0) = 0 | §4 | `energy.spectral_summary` | ✅ |
-| Lagrangiano escalado; orden W,b → Z = Π(W+u) → u ← u + r; sin W ← Z | ec. (augmented), Alg. 1 | `train_run` (bloque ADMM) | ✅ |
-| r = W − Z, s = ρ(Z − Z_old) con el ρ usado en la época | Alg. 1 | `methods.residual_norms` | ✅ |
-| u ← (ρ_k/ρ_{k+1})·(u + r) con el ρ real tras recorte | §5 | `methods.adapt_rho` + `test_rho_limits_preserve_scaled_dual` | ✅ |
-| Cotas de factibilidad: directa ≤ nuclear ≤ dimensional | Prop. 9 | `evaluate.feasibility_report` (ahora en float64, ver A08) | ✅ |
-| PSGD-M: momentum 0.9, proyección en la entrada de cada época activa y tras cada minibatch, sin proyectar el buffer | §5, E2 | `train_run` (bloque PSGD-M) | ✅ |
-| WD sobre pesos **y** biases; NUC con autograd y sin biases; SN con 1 iteración de potencia, eps 1e-12 | protocolo, métodos | `methods.py`, `models.apply_spectral_norm` | ✅ |
-| Calendario 3 calentamiento / 5 transición / 17 fijo; τ0 = max(Ω(W³), τ_final) congelado | espec. §4 | `methods.budget_phase`, `initial_tau0` | ✅ |
-| Semillas 42, 123, 456, 789, 1024; split PCG64(20261013); normalización solo con train | protocolo | `config.py`, `data.py` | ✅ |
-| Batch 64, LR 0.01, momentum 0.9, sin Nesterov, float32 sin AMP ni TF32 | protocolo | `TrainConfig`, `set_determinism` | ✅ |
-| Tolerancias 1e-6 + 1e-5·max(1,\|τ\|) (float32) y 1e-10 + 1e-10·max(1,τ) (E0) | §6, espec. §2 | `config.feasibility_tolerance`, `strict_tolerance` | ✅ |
-| Inventario 540 E2 + 60 E4 + 10 continuaciones; piloto 36 | §6.3, protocolo | `manifest.py` | ✅ |
-| Modelo primario = W de la última época; Z y P(W) secundarios con los mismos biases | §6.3, E3 | `_write_final_artifacts` | ✅ |
+| Ω(W) = 2 Σ‖W_ℓ‖_*, τ = 2 ⇒ Σ‖W_ℓ‖_* ≤ 1 | eq. (2), §3 | `energy.omega`, `test_factor_of_two_in_budget` | ✅ |
+| A(W) symmetric, signed, consecutive blocks, no biases; E(A) = ‖A‖_* | eq. (1)–(2) | `energy.graph_adjacency`, `graph_energy` | ✅ |
+| Ω/2 ≤ E(A) ≤ Ω; counterexample E = 2√2, Ω = 4 | Prop. 1 | `test_graph_energy_counterexample`, `test_energy_bounds_and_dimension_counts` | ✅ |
+| D = 394, 554, 730; parameters 235 146 / 248 682 / 266 618 | §3, Table 1 | `energy.dimension_counts` (recomputed) | ✅ |
+| Joint projection: common threshold, interior / τ = 0 / boundary cases, j\* by sorting | Prop. 6 and the j\* equation | `projection._project_singular_values` | ✅ |
+| t = 2ν/ρ and recorded convention | §4 | `threshold_convention` in every record | ✅ |
+| Spectral projection = singular-value clipping, ≠ rescaling | Prop. 7 | `project_spectral`, `test_spectral_projection_diag_2_1` | ✅ |
+| Effective rank via entropy, r_eff(0) = 0 | §4 | `energy.spectral_summary` | ✅ |
+| Scaled Lagrangian; order W,b → Z = Π(W+u) → u ← u + r; no W ← Z | eq. (augmented), Alg. 1 | `train_run` (ADMM block) | ✅ |
+| r = W − Z, s = ρ(Z − Z_old) with the ρ used in the epoch | Alg. 1 | `methods.residual_norms` | ✅ |
+| u ← (ρ_k/ρ_{k+1})·(u + r) with the actual ρ after clipping | §5 | `methods.adapt_rho` + `test_rho_limits_preserve_scaled_dual` | ✅ |
+| Feasibility bounds: direct ≤ nuclear ≤ dimensional | Prop. 9 | `evaluate.feasibility_report` (now in float64, see A08) | ✅ |
+| PSGD-M: momentum 0.9, projection at the entry of each active epoch and after each minibatch, no projection of the buffer | §5, E2 | `train_run` (PSGD-M block) | ✅ |
+| WD on weights **and** biases; NUC with autograd and without biases; SN with 1 power iteration, eps 1e-12 | protocol, methods | `methods.py`, `models.apply_spectral_norm` | ✅ |
+| Schedule 3 warmup / 5 transition / 17 fixed; τ0 = max(Ω(W³), τ_final) frozen | spec. §4 | `methods.budget_phase`, `initial_tau0` | ✅ |
+| Seeds 42, 123, 456, 789, 1024; split PCG64(20261013); normalization with train only | protocol | `config.py`, `data.py` | ✅ |
+| Batch 64, LR 0.01, momentum 0.9, no Nesterov, float32 without AMP or TF32 | protocol | `TrainConfig`, `set_determinism` | ✅ |
+| Tolerances 1e-6 + 1e-5·max(1,\|τ\|) (float32) and 1e-10 + 1e-10·max(1,τ) (E0) | §6, spec. §2 | `config.feasibility_tolerance`, `strict_tolerance` | ✅ |
+| Inventory 540 E2 + 60 E4 + 10 continuations; pilot 36 | §6.3, protocol | `manifest.py` | ✅ |
+| Primary model = W from the last epoch; Z and P(W) secondary with the same biases | §6.3, E3 | `_write_final_artifacts` | ✅ |
 
 ---
 
-## 3. Desviaciones encontradas
+## 3. Deviations found
 
-Severidad: **Alta** = puede invalidar la identidad o la trazabilidad de los runs;
-**Media** = incumple la especificación y altera artefactos o diagnósticos;
-**Baja** = incumplimiento sin efecto numérico relevante o mejora de robustez.
+Severity: **High** = may invalidate the identity or traceability of the runs;
+**Medium** = violates the specification and alters artifacts or diagnostics;
+**Low** = violation without a relevant numerical effect, or a robustness improvement.
 
-| ID | Sev. | Hallazgo (código original) | Referencia | Estado |
+| ID | Sev. | Finding (original code) | Reference | Status |
 |---|---|---|---|---|
-| A01 | Alta | La huella de código del manifiesto **nunca se comprobaba**: `execute_manifest` pasaba `fingerprint_mismatch=False` fijo y `skip_fingerprint_check` no se usaba. Un manifiesto viejo podía correr con código distinto bajo el mismo `run_id`. | protocolo, "Identity…" | ✅ Corregido: se compara antes de ejecutar; `--skip-fingerprint-check` explícito y registrado. |
-| A02 | Media | SN: leer `layer.weight` en modo `train` ejecuta una iteración de potencia. El registro de cada época (Ω(W), espectros) mutaba `_u`/`_v` y alteraba la trayectoria de SN. Confirmado por sonda. | espec. §3; E3 ("el registro no altera el estado") | ✅ Corregido: `measurement_mode` (eval + no_grad, restaura el modo). |
-| A03 | Media | Ante `numerical_failure` u OOM se sobrescribía `checkpoint.pt` con el estado a mitad de época, etiquetado como la última época completa. Reanudar partía de un estado mal etiquetado. | tabla de fallos | ✅ Corregido: `failure_state.pt` aparte; `checkpoint.pt` queda en la última frontera válida. |
-| A04 | Media | Un SVD no convergente o un NaN en la proyección terminaba como `status="error"` genérico; Z infactible en ADMM no se declaraba fallo. | tabla de fallos; espec. §2 | ✅ Corregido: `ProjectionError` → `numerical_failure`; Z infactible tras el reintento → fallo. |
-| A05 | Media | No se remedía la copia float32 realmente devuelta ni se reintentaba (`retry_on_violation` existía sin uso); se medía la salida float64. | espec. §2, "Numerical implementation" | ✅ Corregido. Riesgo práctico era bajo (§4: exceso 1.7e-8–5.3e-7 frente a tolerancias 2.6e-3–6.2e-3). De paso se elimina una SVD redundante: 2 por proyección en vez de 3. |
-| A06 | Media | Solo existía `checkpoint.pt` (sobrescrito): no había checkpoints en 0, 3, 8, 15, 25 ni espectros de la época 0; el checkpoint no guardaba Z_old, u_old, ρ_usado. E3 (diagnósticos en 3, 8, 15, 25) y E5 (épocas 0 y 25) no eran realizables. | protocolo "Identity…", E3, E5; espec. §4 | ✅ Corregido: `checkpoints/epoch_XXX.pt` + espectros de época 0 + estado previo a la adaptación. |
-| A07 | Media | Registro E3 por época incompleto: faltaban violaciones de W y Z respecto a ambos τ, Σ‖W−Z‖_*, los dos certificados de la Prop. 9, el máximo de violación tras las proyecciones de PSGD-M y el gradiente completo con e, s, r (Prop. 10). | E3; Prop. 9–10 | 🟡 Parcial: todo eso se registra en `epochs.jsonl` (gradiente completo en 3, 8, 15, 25 como **diagnóstico**, `stationarity_certificate_applicable=false`). Faltan CSV/figuras E3 y evaluar Z y P(W) en train/val cada época. |
-| A08 | Baja | `feasibility_report` calculaba Σ‖W−Z‖_* en float32 (el resto en float64). | espec. §2 (auditoría espectral en float64) | ✅ Corregido. |
-| A09 | Baja | Una caída entre escribir `epochs.jsonl` y guardar el checkpoint duplicaba registros al reanudar. | reanudación | ✅ Corregido. |
-| A10 | Baja | En CUDA, `use_deterministic_algorithms(warn_only=True)` sin `CUBLAS_WORKSPACE_CONFIG` deja cuBLAS no determinista con solo una advertencia. | perfil numérico | ✅ Corregido + `env-check` comprueba igualdad bit a bit en 20 pasos. |
-| A11 | Baja | Calibración WD/NUC: empates exactos (no "dentro de 1e-12") y `no_energy_match` solo cuando no había candidatos elegibles, sin la banda del 5 %. | protocolo, calibración | ✅ Corregido: regla con tolerancia y bandera `energy_match_within_5pct` sobre la media de \|Ω/τ − 1\|. Las comparaciones por pareja/semilla siguen pendientes en E2. |
-| A12 | Baja | `ProjectionPolicy.device` se registraba, pero la SVD siempre corría en NumPy/CPU: un perfil "cuda" habría quedado mal etiquetado. | espec. §8 (perfiles) | ✅ Corregido: solo se acepta `cpu`. |
-| A13 | Baja | E4: el caso de referencia nula (q_ℓ = 1/m) no se registraba; la proyección por capas no remedía la copia devuelta ni la factibilidad por capa. | espec. §5 | ✅ Corregido. |
-| A14 | Baja | E0 más laxo que la especificación: holgura ×10 sobre la tolerancia estricta; el oráculo aceptaba `OPTIMAL_INACCURATE` con tolerancia 1e-6 y un solo caso. | protocolo E0; espec. §2 | ✅ Corregido: tolerancia estricta, idempotencia, ceros exactos; oráculo con estado `OPTIMAL`, 1e-7·max(1,‖Y‖_F) y 4 casos (≤ 4×4). |
-| A15 | — | Rendimiento: `DataLoader` por muestra y 4–5 sincronizaciones GPU por minibatch. | — | ✅ Lotes residentes en el dispositivo, **idénticos bit a bit** a los del `DataLoader` (probado) y 1 sincronización por paso. No cambia el algoritmo. |
+| A01 | High | The manifest's code fingerprint was **never checked**: `execute_manifest` passed a fixed `fingerprint_mismatch=False` and `skip_fingerprint_check` was unused. An old manifest could run with different code under the same `run_id`. | protocol, "Identity…" | ✅ Fixed: compared before execution; `--skip-fingerprint-check` explicit and recorded. |
+| A02 | Medium | SN: reading `layer.weight` in `train` mode executes a power iteration. The per-epoch logging (Ω(W), spectra) mutated `_u`/`_v` and altered the SN trajectory. Confirmed by probe. | spec. §3; E3 ("logging does not alter state") | ✅ Fixed: `measurement_mode` (eval + no_grad, restores the mode). |
+| A03 | Medium | On `numerical_failure` or OOM, `checkpoint.pt` was overwritten with the mid-epoch state, labeled as the last complete epoch. Resuming started from a mislabeled state. | failure table | ✅ Fixed: separate `failure_state.pt`; `checkpoint.pt` stays at the last valid boundary. |
+| A04 | Medium | A non-converging SVD or a NaN in the projection ended up as a generic `status="error"`; an infeasible Z in ADMM was not declared a failure. | failure table; spec. §2 | ✅ Fixed: `ProjectionError` → `numerical_failure`; infeasible Z after the retry → failure. |
+| A05 | Medium | The float32 copy actually returned was not remeasured and there was no retry (`retry_on_violation` existed but was unused); the float64 output was measured instead. | spec. §2, "Numerical implementation" | ✅ Fixed. Practical risk was low (§4: excess 1.7e-8–5.3e-7 versus tolerances 2.6e-3–6.2e-3). As a bonus a redundant SVD is removed: 2 per projection instead of 3. |
+| A06 | Medium | Only `checkpoint.pt` existed (overwritten): no checkpoints at 0, 3, 8, 15, 25 and no spectra for epoch 0; the checkpoint did not save Z_old, u_old, ρ_used. E3 (diagnostics at 3, 8, 15, 25) and E5 (epochs 0 and 25) were not feasible. | protocol "Identity…", E3, E5; spec. §4 | ✅ Fixed: `checkpoints/epoch_XXX.pt` + epoch-0 spectra + pre-adaptation state. |
+| A07 | Medium | Incomplete per-epoch E3 logging: missing W and Z violations against both τ, Σ‖W−Z‖_*, the two Prop. 9 certificates, the maximum violation after the PSGD-M projections and the full gradient with e, s, r (Prop. 10). | E3; Prop. 9–10 | 🟡 Partial: all of that is logged in `epochs.jsonl` (full gradient at 3, 8, 15, 25 as a **diagnostic**, `stationarity_certificate_applicable=false`). E3 CSVs/figures and evaluating Z and P(W) on train/val every epoch are still missing. |
+| A08 | Low | `feasibility_report` computed Σ‖W−Z‖_* in float32 (the rest in float64). | spec. §2 (spectral audit in float64) | ✅ Fixed. |
+| A09 | Low | A crash between writing `epochs.jsonl` and saving the checkpoint duplicated records on resume. | resumption | ✅ Fixed. |
+| A10 | Low | On CUDA, `use_deterministic_algorithms(warn_only=True)` without `CUBLAS_WORKSPACE_CONFIG` leaves cuBLAS non-deterministic with only a warning. | numerical profile | ✅ Fixed + `env-check` checks bit-for-bit equality over 20 steps. |
+| A11 | Low | WD/NUC calibration: exact ties (not "within 1e-12") and `no_energy_match` only when there were no eligible candidates, without the 5 % band. | protocol, calibration | ✅ Fixed: tolerance-based rule and `energy_match_within_5pct` flag over the mean of \|Ω/τ − 1\|. The per-pair/per-seed comparisons remain pending in E2. |
+| A12 | Low | `ProjectionPolicy.device` was recorded, but the SVD always ran on NumPy/CPU: a "cuda" profile would have been mislabeled. | spec. §8 (profiles) | ✅ Fixed: only `cpu` is accepted. |
+| A13 | Low | E4: the null-reference case (q_ℓ = 1/m) was not recorded; the layerwise projection neither remeasured the returned copy nor checked per-layer feasibility. | spec. §5 | ✅ Fixed. |
+| A14 | Low | E0 laxer than the specification: ×10 slack on the strict tolerance; the oracle accepted `OPTIMAL_INACCURATE` with tolerance 1e-6 and a single case. | protocol E0; spec. §2 | ✅ Fixed: strict tolerance, idempotence, exact zeros; oracle with `OPTIMAL` status, 1e-7·max(1,‖Y‖_F) and 4 cases (≤ 4×4). |
+| A15 | — | Performance: per-sample `DataLoader` and 4–5 GPU synchronizations per minibatch. | — | ✅ Device-resident batches, **bit-for-bit identical** to those of the `DataLoader` (tested) and 1 synchronization per step. Does not change the algorithm. |
 
-### Pendientes (no corregidos en esta rama)
+### Pending (not fixed on this branch)
 
-| ID | Qué falta | Referencia |
+| ID | What is missing | Reference |
 |---|---|---|
-| P01 | `verify` guarda solo la salida de pytest; faltan `E0/projection_oracle.csv`, `counterexamples.csv`, `gradient_check.csv`. | protocolo E0, "Outputs" |
-| P02 | Caso E1 de ADMM controlado con oráculo P_C(W\*). | protocolo E1 (ya marcado ⏳) |
-| P03 | E3: CSV `dynamics`, `feasibility_certificates`, `stationarity_applicability` y figuras; evaluar Z y P_final(W) en train/val cada época. | E3 |
-| P04 | STD/WD/NUC/SN se evalúan en `final_evaluation.json` solo contra τ(α=1). El análisis debe calcular la violación contra los tres τ (los pesos están guardados; no requiere reentrenar). | espec. §6 ("All methods … against the three final budgets") |
-| P05 | E5 sobre checkpoints (ratios E(A)/Ω) y E6 (costos por etapa y compresión con artefacto real). | E5, E6 |
-| P06 | `run --allow-test` permite evaluar test durante el entrenamiento sin selección congelada. Recomendación: retirarlo o exigir `--confirm-frozen`. | protocolo, paso 6 |
-| P07 | Los snapshots por época aumentan el disco (estimación: 10–15 GB para la suite completa). Sin problema en el Legion; vigilar el límite de `/kaggle/working`. | — |
+| P01 | `verify` saves only the pytest output; `E0/projection_oracle.csv`, `counterexamples.csv`, `gradient_check.csv` are missing. | protocol E0, "Outputs" |
+| P02 | Controlled ADMM E1 case with oracle P_C(W\*). | protocol E1 (already marked ⏳) |
+| P03 | E3: `dynamics`, `feasibility_certificates`, `stationarity_applicability` CSVs and figures; evaluating Z and P_final(W) on train/val every epoch. | E3 |
+| P04 | STD/WD/NUC/SN are evaluated in `final_evaluation.json` only against τ(α=1). The analysis must compute the violation against the three τ (the weights are saved; no retraining required). | spec. §6 ("All methods … against the three final budgets") |
+| P05 | E5 over checkpoints (E(A)/Ω ratios) and E6 (per-stage costs and compression with a real artifact). | E5, E6 |
+| P06 | `run --allow-test` allows evaluating test during training without a frozen selection. Recommendation: remove it or require `--confirm-frozen`. | protocol, step 6 |
+| P07 | Per-epoch snapshots increase disk usage (estimate: 10–15 GB for the full suite). Not a problem on the Legion; watch the `/kaggle/working` limit. | — |
 
-### Observaciones sobre el manuscrito (editoriales)
+### Observations on the manuscript (editorial)
 
-| ID | Observación |
+| ID | Observation |
 |---|---|
-| M01 | §6.1 cita `comprobaciones/verificar_matematica.py`; en el repositorio el script es `mathematical_checks/verify_mathematics.py`. |
-| M02 | τ0 = max(Ω(W³), τ_final) también se usa en PSGD-M (decisión de implementación, `CONSTITUTION.md` §9). No está escrito ni en la especificación ni en el manuscrito, y define la transición de PSGD-M; conviene declararlo. |
-| M03 | El Alg. 1 inicializa Z⁰ = Π_{C_τ}(W⁰). La implementación inicializa Z = W³ con τ0 ≥ Ω(W³), que es exactamente Π_{C_τ0}(W³): es consistente, pero el texto debería describir el calentamiento y la regla de τ0 para que el experimento sea reproducible desde el artículo. |
-| M04 | La pérdida de entrenamiento por época en `epochs.jsonl` es una media móvil durante la época (ahora etiquetada `train_loss_kind`). La brecha de generalización debe usar la pasada completa de `final_evaluation.json`, como pide §6.3. |
-| M05 | La declaración de IA del manuscrito describe la revisión matemática. Si el código y la auditoría experimental también se apoyan en asistentes de IA, los autores pueden querer mencionarlo al actualizar esa declaración. |
+| M01 | §6.1 cites `comprobaciones/verificar_matematica.py`; in the repository the script is `mathematical_checks/verify_mathematics.py`. |
+| M02 | τ0 = max(Ω(W³), τ_final) is also used in PSGD-M (implementation decision, `CONSTITUTION.md` §9). It is written neither in the specification nor in the manuscript, and it defines the PSGD-M transition; it should be stated. |
+| M03 | Alg. 1 initializes Z⁰ = Π_{C_τ}(W⁰). The implementation initializes Z = W³ with τ0 ≥ Ω(W³), which is exactly Π_{C_τ0}(W³): it is consistent, but the text should describe the warmup and the τ0 rule so the experiment is reproducible from the paper. |
+| M04 | The per-epoch training loss in `epochs.jsonl` is a running average during the epoch (now labeled `train_loss_kind`). The generalization gap must use the full pass from `final_evaluation.json`, as required by §6.3. |
+| M05 | The manuscript's AI statement describes the mathematical review. If the code and the experimental audit also rely on AI assistants, the authors may want to mention it when updating that statement. |
 
 ---
 
-## 4. Evidencia de las sondas (código original `bcd77eb`)
+## 4. Probe evidence (original code `bcd77eb`)
 
-| Sonda | Resultado |
+| Probe | Result |
 |---|---|
-| Huella del manifiesto vs. fuentes | coincidía (`b2bc92b1…`), pero el guardia que la comprobaría no se ejecutaba (A01). |
-| SN: leer pesos en `train` | `_u` cambia (**sí**); en `eval` no cambia. |
-| NaN en `project_joint` | `LinAlgError: SVD did not converge` (no trazado como `numerical_failure`). |
-| Copia float32 tras proyectar (3L/9L, α = 0.6/0.8, pesos iniciales) | exceso sobre τ de 1.7e-8 a 5.3e-7; tolerancias 2.6e-3 a 6.2e-3. |
-| Fallo numérico forzado (LR = 1e6) | `checkpoint.pt` con `epoch=0` pero pesos de mitad de la época 1. |
-| Archivos tras 3 épocas | sin `spectra_epoch_000`, sin checkpoints por época. |
+| Manifest fingerprint vs. sources | matched (`b2bc92b1…`), but the guard that would check it never ran (A01). |
+| SN: reading weights in `train` mode | `_u` changes (**yes**); in `eval` it does not change. |
+| NaN in `project_joint` | `LinAlgError: SVD did not converge` (not traced as `numerical_failure`). |
+| float32 copy after projecting (3L/9L, α = 0.6/0.8, initial weights) | excess over τ from 1.7e-8 to 5.3e-7; tolerances 2.6e-3 to 6.2e-3. |
+| Forced numerical failure (LR = 1e6) | `checkpoint.pt` with `epoch=0` but weights from the middle of epoch 1. |
+| Files after 3 epochs | no `spectra_epoch_000`, no per-epoch checkpoints. |
 
 ---
 
-## 5. Cómo reproducir esta auditoría
+## 5. How to reproduce this audit
 
 ```bash
-make check                                  # lint + formato + pruebas
+make check                                  # lint + formatting + tests
 uv run python -m ram_experiments.cli verify --suite E0,E1,AUDIT --out E0
-# En el Legion, además, la parte que aquí no se pudo ejecutar:
+# On the Legion, additionally, the part that could not be executed here:
 make legion-up && make legion-check && make legion-e0
 ```
 
-**Actualización 2026-10-30.** La proyección pasó al perfil float32 (ver
-`docs/ENMIENDA_2026-10-30_proyeccion_float32.md`); E0 se repitió para ese perfil y la suite
-tiene ahora 90 pruebas (incluidas las de Kaggle y del entorno `uv` con GPU). Los manifiestos
-se regeneraron de nuevo.
+**Update 2026-10-30.** The projection moved to the float32 profile (see
+`docs/ENMIENDA_2026-10-30_proyeccion_float32.md`); E0 was repeated for that profile and the
+suite now has 90 tests (including the Kaggle ones and those of the GPU-enabled `uv`
+environment). The manifests were regenerated again.
 
-Los manifiestos `configs/*.jsonl` se regeneraron con la huella del código de esta rama
-(`36200f4a…`). Cualquier cambio posterior en `src/`, `pyproject.toml` o `uv.lock` exige
-regenerarlos: el runner ahora se niega a ejecutar un manifiesto desfasado.
+The `configs/*.jsonl` manifests were regenerated with this branch's code fingerprint
+(`36200f4a…`). Any later change to `src/`, `pyproject.toml` or `uv.lock` requires
+regenerating them: the runner now refuses to execute an outdated manifest.

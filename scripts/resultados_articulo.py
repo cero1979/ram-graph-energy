@@ -1,29 +1,30 @@
-"""Tablas, cifras y figuras de resultados (E2 y E4) a partir de ``analysis/runs.csv``.
+"""Tables, numbers and figures of the results (E2 and E4) from ``analysis/runs.csv``.
 
-Uso, desde la raíz del repositorio::
+Usage, from the repository root::
 
     uv run python scripts/resultados_articulo.py
 
-o, de forma equivalente, ``make reproduce``.
+or, equivalently, ``make reproduce``.
 
-Escribe:
+Writes:
 
-* ``results/numbers/results_numbers.tex``: macros ``\\Res...`` con cada cifra citada en el texto.
-* ``results/numbers/results_numbers.json``: las mismas cifras como diccionario JSON.
-* ``results/tables/tab_*.tex``: tablas (booktabs) listas para incluir con ``\\input``.
-* ``results/figures/fig_*.pdf`` (y ``.png`` de vista previa).
+* ``results/numbers/results_numbers.tex``: ``\\Res...`` macros with every number cited in the text.
+* ``results/numbers/results_numbers.json``: the same numbers as a JSON dictionary.
+* ``results/tables/tab_*.tex``: tables (booktabs) ready to include with ``\\input``.
+* ``results/figures/fig_*.pdf`` (and ``.png`` previews).
 * ``results/csv/E2_paired_differences.csv``, ``results/csv/E2_calibration.csv``,
-  ``results/csv/E4_paired_differences.csv``: los datos detrás de cada tabla.
+  ``results/csv/E4_paired_differences.csv``: the data behind each table.
 
-Este repositorio no contiene el manuscrito: las rutas de salida son independientes de
-LaTeX y las tablas generadas son fragmentos de datos, no el documento del artículo.
+This repository does not contain the manuscript: the output paths are independent of
+LaTeX and the generated tables are data fragments, not the article document.
 
-Reglas del protocolo que aplica: datos de validación (el test no se usa); diferencias
-emparejadas por semilla con media ± DE muestral y IC95 t por celda (n = 5); banda práctica de
-±0,5 pp sin hablar de equivalencia; en ADMM el modelo primario es W (Z y P(W) secundarios);
-factibilidad de todos los métodos con la tolerancia 1e-6 + 1e-5·max(1, |τ|); la calibración
-WD/NUC se recalcula con la regla preregistrada (mínima media de |Ω/τ − 1|; empate ≤ 1e-12 →
-menor pérdida de validación → menor λ; «energía similar» si la media ≤ 0,05).
+Protocol rules it applies: validation data (the test set is not used); seed-paired
+differences with mean ± sample SD and t 95% CI per cell (n = 5); practical band of
+±0.5 pp without speaking of equivalence; in ADMM the primary model is W (Z and P(W)
+secondary); feasibility of all methods with tolerance 1e-6 + 1e-5·max(1, |τ|); the
+WD/NUC calibration is recomputed with the preregistered rule (minimum mean of
+|Ω/τ − 1|; tie ≤ 1e-12 → lower validation loss → lower λ; "similar energy" if the
+mean ≤ 0.05).
 """
 
 from __future__ import annotations
@@ -45,22 +46,22 @@ CELLS = [(ds, ar) for ds in DATASETS for ar in ARCHS]
 SEEDS = (42, 123, 456, 789, 1024)
 ALPHAS = (1.0, 0.8, 0.6)
 GRID = (1e-5, 1e-4, 1e-3, 1e-2, 1e-1)
-WIDTHS = {  # Tabla 1 del manuscrito
+WIDTHS = {  # Table 1 of the manuscript
     "3L": (784, 256, 128, 10),
     "6L": (784, 256, 128, 64, 64, 32, 10),
     "9L": (784, 256, 128, 128, 64, 64, 32, 32, 16, 10),
 }
-BAND = 0.05  # energía similar: media de |Ω/τ − 1| ≤ 5 %
+BAND = 0.05  # similar energy: mean of |Ω/τ − 1| ≤ 5 %
 TIE = 1e-12
 PRACTICAL_PP = 0.5
-COLLAPSE_ACC = 0.20  # azar = 0,10 con 10 clases
+COLLAPSE_ACC = 0.20  # chance = 0.10 with 10 classes
 
 
 def tol(tau: float) -> float:
     return 1e-6 + 1e-5 * max(1.0, abs(tau))
 
 
-# ------------------------------------------------------------------------------- lectura
+# ------------------------------------------------------------------------------- reading
 def _num(text: str) -> float | None:
     return None if text in ("", "nan", "None") else float(text)
 
@@ -115,7 +116,7 @@ class Index:
                 r["cont"],
             )
             if key in self.by:
-                raise SystemExit(f"run duplicado: {key}")
+                raise SystemExit(f"duplicate run: {key}")
             self.by[key] = r
         self.std = {
             (r["dataset"], r["arch"], r["seed"]): r
@@ -135,7 +136,7 @@ class Index:
         return alpha * self.omega_std(ds, ar, seed)
 
 
-# ------------------------------------------------------------------------------- estadística
+# ------------------------------------------------------------------------------- statistics
 def describe(values: list[float]) -> dict:
     x = np.asarray([v for v in values if v is not None and math.isfinite(v)], dtype=float)
     n = len(x)
@@ -151,7 +152,7 @@ def describe(values: list[float]) -> dict:
     return out
 
 
-# ------------------------------------------------------------------------------- calibración
+# ------------------------------------------------------------------------------- calibration
 def calibrate(ix: Index) -> dict:
     selection = {}
     for ds, ar in CELLS:
@@ -180,9 +181,9 @@ def calibrate(ix: Index) -> dict:
     return selection
 
 
-# ------------------------------------------------------------------------------- configuraciones comparadas
+# ------------------------------------------------------------------------------- compared configurations
 def configs(selection: dict):
-    """(etiqueta, función run(ds, ar, seed) -> run, variante, α) en el orden de las tablas."""
+    """(label, run function(ds, ar, seed) -> run, variant, α) in the order of the tables."""
     rows = [("SN", lambda ix, ds, ar, s: ix.get("SN", ds, ar, s), "w", None)]
     for alpha in ALPHAS:
         rows += [
@@ -233,7 +234,7 @@ def configs(selection: dict):
 
 
 def paired_vs_std(ix: Index, getter, variant: str):
-    """Δ precisión (pp) frente a STD por celda: {celda: [Δ por semilla]}."""
+    """Δ accuracy (pp) versus STD per cell: {cell: [Δ per seed]}."""
     out = {}
     for ds, ar in CELLS:
         diffs = []
@@ -246,12 +247,12 @@ def paired_vs_std(ix: Index, getter, variant: str):
     return out
 
 
-# ------------------------------------------------------------------------------- formato LaTeX
+# ------------------------------------------------------------------------------- LaTeX formatting
 def f(x: float, d: int = 2, sign: bool = False) -> str:
     if x is None or not math.isfinite(x):
         return "--"
     s = f"{x:+.{d}f}" if sign else f"{x:.{d}f}"
-    # \\ensuremath: la cifra funciona igual en texto y dentro de $...$
+    # \\ensuremath: the number works the same in text and inside $...$
     if s.startswith("-"):
         return "\\ensuremath{-}" + s[1:]
     return ("\\ensuremath{+}" + s[1:]) if sign else s
@@ -273,20 +274,20 @@ class Macros:
 
     def add(self, name: str, value: str) -> None:
         if not name.isalpha():
-            raise ValueError(f"nombre de macro inválido: {name}")
+            raise ValueError(f"invalid macro name: {name}")
         self.items.append((name, value))
 
     def write(self, path: Path) -> None:
         lines = [
-            "% Generado por scripts/resultados_articulo.py desde analysis/runs.csv. No editar a mano."
+            "% Generated by scripts/resultados_articulo.py from analysis/runs.csv. Do not edit by hand."
         ]
         lines += [f"\\newcommand{{\\Res{name}}}{{{value}}}" for name, value in self.items]
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     def write_json(self, path: Path) -> None:
-        """Escribe las cifras como diccionario JSON, sin depender de LaTeX."""
+        """Write the numbers as a JSON dictionary, without depending on LaTeX."""
         payload = {
-            "_source": "scripts/resultados_articulo.py desde analysis/runs.csv",
+            "_source": "scripts/resultados_articulo.py from analysis/runs.csv",
             "n_numbers": len(self.items),
             "numbers": dict(self.items),
         }
@@ -327,7 +328,7 @@ def main() -> int:
     M.add("StdAccMin", f(min(v["mean"] for v in std_acc.values())))
     M.add("StdAccMax", f(max(v["mean"] for v in std_acc.values())))
 
-    # ---------------------------------------------------------------- calibración
+    # ---------------------------------------------------------------- calibration
     selection = calibrate(ix)
     with (csv_dir / "E2_calibration.csv").open("w", newline="", encoding="utf-8") as handle:
         w = csv.writer(handle)
@@ -356,7 +357,7 @@ def main() -> int:
             M.add(f"{m.title()}DistMax{ALPHA_WORD[a]}", f(100 * max(s["dist"] for s in sel), 1))
             lams = sorted({s["lam"] for s in sel})
             M.add(f"{m.title()}Lam{ALPHA_WORD[a]}", ", ".join(sci(x) for x in lams))
-    # rango de Ω/Ω_STD en cada λ (media de semillas por celda): muestra el salto de la rejilla
+    # range of Ω/Ω_STD at each λ (seed mean per cell): shows the jump of the grid
     ratio_by_lam = {}
     for m in ("WD", "NUC"):
         for lam in GRID:
@@ -375,7 +376,7 @@ def main() -> int:
             M.add(f"{m.title()}RatioLo{word}", f(lo, 2))
             M.add(f"{m.title()}RatioHi{word}", f(hi, 2))
 
-    # ---------------------------------------------------------------- E2: diferencias emparejadas
+    # ---------------------------------------------------------------- E2: paired differences
     rows = configs(selection)
     paired = {}
     with (csv_dir / "E2_paired_differences.csv").open("w", newline="", encoding="utf-8") as handle:
@@ -464,7 +465,7 @@ def main() -> int:
         )
         M.add(f"StdAccNine{word}", f(std_acc[(ds, "9L")]["mean"], 2))
 
-    # ---------------------------------------------------------------- factibilidad y energía (todos los métodos)
+    # ---------------------------------------------------------------- feasibility and energy (all methods)
     def energy_rows():
         out = []
         for a in ALPHAS:
@@ -532,7 +533,7 @@ def main() -> int:
     )
     M.add("PwFeasTotal", str(sum(bool(r["pw_feasible"]) for r in e2 if r["method"] == "ADMM")))
 
-    # colapsos
+    # collapses
     col = [r for r in e2 if r["w_val_accuracy"] < COLLAPSE_ACC]
     M.add("NCollapsed", str(len(col)))
     M.add("NCollapsedBudget", str(sum(r["method"] in ("ADMM", "PSGD-M") for r in col)))
@@ -541,7 +542,7 @@ def main() -> int:
     M.add("NCollapsedNucThree", str(sum(r["method"] == "NUC" and r["lam"] == 1e-3 for r in col)))
     M.add("CollapseAcc", f"{100 * COLLAPSE_ACC:.0f}")
 
-    # ---------------------------------------------------------------- ADMM: α = 0.8 frente a α = 1.0
+    # ---------------------------------------------------------------- ADMM: α = 0.8 versus α = 1.0
     identical = defaultdict(int)
     for ds, ar in CELLS:
         for s in SEEDS:
@@ -577,7 +578,7 @@ def main() -> int:
     ]
     M.add("AdmmSixVsOne", f(float(np.mean(budget_cost)), 2, sign=True))
 
-    # ---------------------------------------------------------------- energía similar a α = 0.8
+    # ---------------------------------------------------------------- similar energy at α = 0.8
     matched_cells = [(ds, ar) for ds, ar in CELLS if selection[(ds, ar, "NUC", 0.8)]["match"]]
     M.add("NMatchedCells", str(len(matched_cells)))
     matched = {}
@@ -747,14 +748,14 @@ def main() -> int:
         M.add(f"Cont{word}Acc", f(cont[ds]["acc100"], 2))
         M.add(f"Cont{word}FeasW", str(cont[ds]["fw"]))
         M.add(f"Cont{word}FeasZ", str(cont[ds]["fz"]))
-    # cuota de la capa de salida en la asignación por número de parámetros
+    # output layer's share in the allocation by parameter count
     for ar, aw in (("3L", "Three"), ("6L", "Six"), ("9L", "Nine")):
         w_ = WIDTHS[ar]
         sizes = [w_[i] * w_[i + 1] for i in range(len(w_) - 1)]
         M.add(f"OutShare{aw}", f(100 * sizes[-1] / sum(sizes), 2))
         M.add(f"FirstShare{aw}", f(100 * sizes[0] / sum(sizes), 1))
 
-    # ---------------------------------------------------------------- tablas
+    # ---------------------------------------------------------------- tables
     def cell_header():
         return " & ".join(f"{ar}" for _ds, ar in CELLS)
 
@@ -762,7 +763,7 @@ def main() -> int:
         return "& \\multicolumn{3}{c}{MNIST} & \\multicolumn{3}{c}{Fashion-MNIST} & \\\\"
 
     lines = [
-        "% Generado por scripts/resultados_articulo.py. No editar a mano.",
+        "% Generated by scripts/resultados_articulo.py. Do not edit by hand.",
         "\\begin{tabular}{l rrr rrr r}",
         "\\toprule",
         ds_header(),
@@ -803,7 +804,7 @@ def main() -> int:
     (tex_dir / "tab_e2_accuracy.tex").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     lines = [
-        "% Generado por scripts/resultados_articulo.py. No editar a mano.",
+        "% Generated by scripts/resultados_articulo.py. Do not edit by hand.",
         "\\begin{tabular}{l l c r r r}",
         "\\toprule",
         "Method & $\\lambda^\\star$ & Energy match & $\\Omega/\\tau$: mean [min, max] & Feasible & Collapsed \\\\",
@@ -832,7 +833,7 @@ def main() -> int:
     (tex_dir / "tab_e2_energy.tex").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     lines = [
-        "% Generado por scripts/resultados_articulo.py. No editar a mano.",
+        "% Generated by scripts/resultados_articulo.py. Do not edit by hand.",
         "\\begin{tabular}{l rrr rrr}",
         "\\toprule",
         "& \\multicolumn{3}{c}{MNIST} & \\multicolumn{3}{c}{Fashion-MNIST} \\\\",
@@ -876,7 +877,7 @@ def main() -> int:
     M.write(numbers_dir / "results_numbers.tex")
     M.write_json(numbers_dir / "results_numbers.json")
 
-    # ---------------------------------------------------------------- figuras
+    # ---------------------------------------------------------------- figures
     if not args.no_figures:
         try:
             import matplotlib
@@ -884,15 +885,15 @@ def main() -> int:
             matplotlib.use("Agg")
             import matplotlib.pyplot as plt
         except ImportError:
-            print("AVISO: sin matplotlib no se generan figuras (instálalo con: uv sync)")
+            print("NOTE: without matplotlib no figures are generated (install it with: uv sync)")
         else:
             make_figures(plt, ix, selection, paired, matched, matched_cells, fig_dir, ratio_by_lam)
-    print(f"{len(M.items)} cifras, 3 tablas y figuras escritas en {tex_dir} y {fig_dir}")
-    print(f"Calibración recalculada: {n_match}/{len(selection)} celdas con energía similar")
+    print(f"{len(M.items)} numbers, 3 tables and figures written to {tex_dir} and {fig_dir}")
+    print(f"Calibration recomputed: {n_match}/{len(selection)} cells with similar energy")
     return 0
 
 
-# ------------------------------------------------------------------------------- figuras
+# ------------------------------------------------------------------------------- figures
 COLORS = {
     "STD": "#000000",
     "WD": "#0072B2",
@@ -926,7 +927,7 @@ def _style(plt):
 
 
 def _cell_point(ix, ds, ar, r_list, variant="w"):
-    """Media (y valores por semilla) de Ω/Ω_STD y Δ precisión frente a STD en una celda."""
+    """Mean (and per-seed values) of Ω/Ω_STD and Δ accuracy versus STD in one cell."""
     xs = [r[f"{variant}_omega"] / ix.omega_std(ds, ar, r["seed"]) for r in r_list]
     ys = [
         100 * (r[f"{variant}_val_accuracy"] - ix.std[(ds, ar, r["seed"])]["w_val_accuracy"])
@@ -936,13 +937,13 @@ def _cell_point(ix, ds, ar, r_list, variant="w"):
 
 
 def _plot_series(ax, ix, ds, ar, method, run_lists, floor, *, connect=True, label=None):
-    """Una serie de la figura 1; los puntos por debajo de ``floor`` se dibujan como ▼ en el borde."""
+    """One series of figure 1; points below ``floor`` are drawn as ▼ at the edge."""
     pts = [_cell_point(ix, ds, ar, rl) for rl in run_lists]
     xs = [p[0] for p in pts]
     ys = [p[1] for p in pts]
     clipped = [y < floor for y in ys]
     yplot = [max(y, floor) for y in ys]
-    for p in pts:  # semillas
+    for p in pts:  # seeds
         ax.scatter(
             p[2],
             [max(y, floor) for y in p[3]],
@@ -971,7 +972,7 @@ def _plot_series(ax, ix, ds, ar, method, run_lists, floor, *, connect=True, labe
 
 def make_figures(plt, ix, selection, paired, matched, matched_cells, fig_dir, ratio_by_lam):
     _style(plt)
-    # ---- Figura 1: precisión frente a energía, por celda
+    # ---- Figure 1: accuracy versus energy, per cell
     ylo, yhi = -3.6, 1.2
     fig, axes = plt.subplots(2, 3, figsize=(6.5, 4.1), sharex=True, sharey=True)
     for i, ds in enumerate(DATASETS):
@@ -1056,7 +1057,7 @@ def make_figures(plt, ix, selection, paired, matched, matched_cells, fig_dir, ra
     _save(fig, fig_dir / "fig_tradeoff")
     plt.close(fig)
 
-    # ---- Figura 2: trayectorias de calibración
+    # ---- Figure 2: calibration trajectories
     fig, axes = plt.subplots(1, 2, figsize=(6.5, 2.5), sharey=True)
     arch_color = {"3L": "#56B4E9", "6L": "#0072B2", "9L": "#001F3F"}
     for ax, method in zip(axes, ("WD", "NUC"), strict=True):
@@ -1106,7 +1107,7 @@ def make_figures(plt, ix, selection, paired, matched, matched_cells, fig_dir, ra
     _save(fig, fig_dir / "fig_calibration")
     plt.close(fig)
 
-    # ---- Figura 3: comparación a energía similar (α = 0.8)
+    # ---- Figure 3: comparison at similar energy (α = 0.8)
     fig, ax = plt.subplots(figsize=(6.5, 2.3))
     labels = [f"{DS_LABEL[ds]}, {ar}" for ds, ar in matched_cells] + ["All matched pairs"]
     ypos = np.arange(len(labels))[::-1].astype(float)
@@ -1164,7 +1165,7 @@ def make_figures(plt, ix, selection, paired, matched, matched_cells, fig_dir, ra
 
 
 def _save(fig, stem: Path) -> None:
-    # Sin fechas en el PDF: la regeneración no debe ensuciar el repositorio.
+    # No dates in the PDF: regeneration must not dirty the repository.
     fig.savefig(
         stem.with_suffix(".pdf"),
         bbox_inches="tight",

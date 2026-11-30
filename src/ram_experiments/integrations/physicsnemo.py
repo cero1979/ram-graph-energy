@@ -1,18 +1,20 @@
-"""Puente opcional con NVIDIA PhysicsNeMo (v2.x, ``pip install nvidia-physicsnemo``).
+"""Optional bridge to NVIDIA PhysicsNeMo (v2.x, ``pip install nvidia-physicsnemo``).
 
-Qué aporta PhysicsNeMo a este protocolo y qué no
-------------------------------------------------
-* **Sí**: el contenedor ``nvcr.io/nvidia/physicsnemo/physicsnemo`` como entorno
-  CUDA/PyTorch fijado y compatible con Blackwell (RTX 50xx, ``sm_120``); su
-  ``PythonLogger`` para seguir los runs por consola/archivo; y el empaquetado de los
-  modelos finales como ``physicsnemo.core.Module`` (``.mdlus``) para reutilizarlos en
-  otras herramientas de PhysicsNeMo.
-* **No**: ``StaticCaptureTraining``/AMP (el protocolo prohíbe AMP y TF32), los
-  modelos ``FullyConnected`` (cambian inicialización y arquitectura emparejadas),
-  ni ``DistributedManager``/DDP (cambiarían el batch efectivo de 64). El bucle de
-  entrenamiento sigue siendo PyTorch puro: la integración nunca toca el algoritmo.
+What PhysicsNeMo brings to this protocol and what it does not
+-------------------------------------------------------------
+* **Yes**: the ``nvcr.io/nvidia/physicsnemo/physicsnemo`` container as a pinned
+  CUDA/PyTorch environment compatible with Blackwell (RTX 50xx, ``sm_120``); its
+  ``PythonLogger`` to follow the runs via console/file; and packaging the final
+  models as ``physicsnemo.core.Module`` (``.mdlus``) to reuse them in other
+  PhysicsNeMo tools.
+* **No**: ``StaticCaptureTraining``/AMP (the protocol forbids AMP and TF32), the
+  ``FullyConnected`` models (they change the paired initialization and
+  architecture), and ``DistributedManager``/DDP (they would change the effective
+  batch of 64). The training loop remains pure PyTorch: the integration never
+  touches the algorithm.
 
-El módulo solo importa PhysicsNeMo al usarse; el resto del paquete no depende de él.
+The module only imports PhysicsNeMo when used; the rest of the package does not
+depend on it.
 """
 
 from __future__ import annotations
@@ -34,7 +36,7 @@ MIN_PHYSICSNEMO = (2, 0)
 
 
 def physicsnemo_version() -> str | None:
-    """Versión instalada de ``nvidia-physicsnemo`` o ``None``."""
+    """Installed version of ``nvidia-physicsnemo`` or ``None``."""
     try:
         return importlib.metadata.version("nvidia-physicsnemo")
     except importlib.metadata.PackageNotFoundError:
@@ -42,19 +44,19 @@ def physicsnemo_version() -> str | None:
 
 
 def require_physicsnemo() -> str:
-    """Comprueba que PhysicsNeMo >= 2.0 está disponible (API ``physicsnemo.core``)."""
+    """Check that PhysicsNeMo >= 2.0 is available (``physicsnemo.core`` API)."""
     version = physicsnemo_version()
     if version is None:
         raise RuntimeError(
-            "PhysicsNeMo no está instalado. Usa el contenedor "
-            "nvcr.io/nvidia/physicsnemo/physicsnemo (ver docs/legion.md) o "
-            "`pip install nvidia-physicsnemo` en un entorno con su propio torch CUDA."
+            "PhysicsNeMo is not installed. Use the container "
+            "nvcr.io/nvidia/physicsnemo/physicsnemo (see docs/legion.md) or "
+            "`pip install nvidia-physicsnemo` in an environment with its own CUDA torch."
         )
     parts = tuple(int(piece) for piece in version.split(".")[:2] if piece.isdigit())
     if parts < MIN_PHYSICSNEMO:
         raise RuntimeError(
-            f"PhysicsNeMo {version} usa la API anterior a v2.0 (physicsnemo.launch); "
-            "se requiere >= 2.0 (physicsnemo.core, physicsnemo.utils.logging)."
+            f"PhysicsNeMo {version} uses the pre-v2.0 API (physicsnemo.launch); "
+            ">= 2.0 is required (physicsnemo.core, physicsnemo.utils.logging)."
         )
     return version
 
@@ -70,11 +72,11 @@ _RAM_MLP_CLASS: type | None = None
 
 
 def ram_mlp_class() -> type:
-    """Clase ``RamMLP``: misma estructura y claves que :class:`ram_experiments.models.MLP`.
+    """``RamMLP`` class: same structure and keys as :class:`ram_experiments.models.MLP`.
 
-    Se crea al primer uso para no importar PhysicsNeMo (y Warp) al importar el
-    paquete. Se publica como atributo del módulo para que
-    ``physicsnemo.Module.from_checkpoint`` pueda reimportarla por nombre.
+    Created on first use so that importing the package does not import PhysicsNeMo
+    (and Warp). It is published as a module attribute so that
+    ``physicsnemo.Module.from_checkpoint`` can re-import it by name.
     """
     global _RAM_MLP_CLASS
     if _RAM_MLP_CLASS is not None:
@@ -82,7 +84,7 @@ def ram_mlp_class() -> type:
     module_base, metadata = _module_base()
 
     class RamMLP(module_base):  # type: ignore[misc, valid-type]
-        """MLP ReLU del protocolo empaquetada como ``physicsnemo.core.Module``."""
+        """Protocol ReLU MLP packaged as a ``physicsnemo.core.Module``."""
 
         def __init__(self, dims: Sequence[int]) -> None:
             super().__init__(meta=metadata())
@@ -107,7 +109,7 @@ def ram_mlp_class() -> type:
     return RamMLP
 
 
-def __getattr__(name: str) -> Any:  # PEP 562: resolución perezosa para from_checkpoint
+def __getattr__(name: str) -> Any:  # PEP 562: lazy resolution for from_checkpoint
     if name == "RamMLP":
         return ram_mlp_class()
     raise AttributeError(name)
@@ -126,11 +128,11 @@ def export_final_artifact(
     out_dir: str | Path,
     variants: Sequence[str] = ("W", "Z", "PW"),
 ) -> list[dict[str, Any]]:
-    """Convierte las variantes de ``final.pt`` en checkpoints ``.mdlus`` verificados.
+    """Convert the variants of ``final.pt`` into verified ``.mdlus`` checkpoints.
 
-    Cada exportación se recarga con ``Module.from_checkpoint`` y se compara bit a bit
-    con el estado original; el registro guarda ese resultado y el SHA-256 del archivo.
-    No sustituye a ``final.pt`` (que sigue siendo la fuente de verdad del protocolo).
+    Each export is reloaded with ``Module.from_checkpoint`` and compared bitwise
+    with the original state; the record stores that result and the file's SHA-256.
+    It does not replace ``final.pt`` (which remains the protocol's source of truth).
     """
     module_base, _ = _module_base()
     final_pt = Path(final_pt)
@@ -171,7 +173,7 @@ def export_run_root(
     out_dir: str | Path,
     stages: Sequence[str] | None = None,
 ) -> dict[str, Any]:
-    """Exporta todos los ``final.pt`` completos bajo ``run_root``."""
+    """Export every complete ``final.pt`` under ``run_root``."""
     run_root = Path(run_root)
     records: list[dict[str, Any]] = []
     for final_pt in sorted(run_root.glob("*/*/final.pt")):
@@ -193,11 +195,12 @@ def export_run_root(
 
 
 class PhysicsNeMoEpochLogger:
-    """Observador de épocas con el ``PythonLogger`` de PhysicsNeMo.
+    """Epoch observer using PhysicsNeMo's ``PythonLogger``.
 
-    Recibe una copia de cada registro de época (``epoch_callback``) y escribe una
-    línea legible por consola y, opcionalmente, en un archivo (útil para seguir los
-    workers por SSH con ``tail -f``). No altera artefactos ni métricas.
+    Receives a copy of each epoch record (``epoch_callback``) and writes a
+    human-readable line to the console and, optionally, to a file (useful for
+    following the workers over SSH with ``tail -f``). It does not alter artifacts
+    or metrics.
     """
 
     FIELDS = (

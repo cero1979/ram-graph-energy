@@ -1,1 +1,1 @@
-"""Integraciones opcionales; ninguna participa en el algoritmo del protocolo."""
+"""Optional integrations; none of them takes part in the protocol algorithm."""

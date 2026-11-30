@@ -82,7 +82,7 @@ def main() -> int:
             indent=2,
         )
     )
-    print("Sube cada carpeta con: kaggle datasets create -p <carpeta>")
+    print("Upload each folder with: kaggle datasets create -p <folder>")
     return 0
 
 

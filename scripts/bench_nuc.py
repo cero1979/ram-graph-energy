@@ -1,14 +1,14 @@
-"""Mide un paso NUC (forward + penalización nuclear + backward + SGD) por backend de SVD.
+"""Measure one NUC step (forward + nuclear penalty + backward + SGD) per SVD backend.
 
-Sirve para elegir ``--nuc-svd`` con datos, antes de congelar el manifiesto. Todas las
-variantes calculan la misma penalización y el mismo gradiente; solo cambia dónde corre
-la SVD. Uso (en la máquina del benchmark)::
+Helps choose ``--nuc-svd`` with data, before freezing the manifest. All variants
+compute the same penalty and the same gradient; only where the SVD runs changes.
+Usage (on the benchmark machine)::
 
-    uv run --locked python scripts/bench_nuc.py                 # 1 proceso
-    uv run --locked python scripts/bench_nuc.py --processes 4   # 4 a la vez (como 4 workers)
+    uv run --locked python scripts/bench_nuc.py                 # 1 process
+    uv run --locked python scripts/bench_nuc.py --processes 4   # 4 at once (like 4 workers)
 
-Imprime ms por paso (mediana) y las horas-worker estimadas para los 150 runs NUC del
-benchmark (25 épocas x 782 minibatches; 50 runs por arquitectura).
+Prints ms per step (median) and the estimated worker-hours for the 150 NUC runs of the
+benchmark (25 epochs x 782 minibatches; 50 runs per architecture).
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 STEPS_PER_EPOCH = math.ceil(50_000 / 64)
-NUC_RUNS_PER_ARCH = 50  # 2 datasets x 5 semillas x 5 coeficientes
+NUC_RUNS_PER_ARCH = 50  # 2 datasets x 5 seeds x 5 coefficients
 
 
 def _measure(arch: str, backend: str, steps: int, warmup: int, device: str) -> dict:
@@ -58,7 +58,7 @@ def _measure(arch: str, backend: str, steps: int, warmup: int, device: str) -> d
             loss = loss + nuclear_penalty([layer.weight for layer in model.layers], 1e-3, backend)
         loss.backward()
         optimizer.step()
-        float(loss.detach().cpu())  # misma sincronización por paso que el bucle real
+        float(loss.detach().cpu())  # same per-step synchronization as the real loop
         sync()
         return time.perf_counter() - started
 
@@ -82,7 +82,7 @@ def _child(args: argparse.Namespace) -> int:
         for backend in args.backends.split(","):
             try:
                 results.append(_measure(arch, backend, args.steps, args.warmup, args.device))
-            except Exception as error:  # driver no disponible, sin CUDA, etc.
+            except Exception as error:  # driver unavailable, no CUDA, etc.
                 results.append({"arch": arch, "backend": backend, "error": repr(error)[:200]})
     print("RESULTS " + json.dumps(results))
     return 0
@@ -95,9 +95,9 @@ def main() -> int:
     parser.add_argument("--steps", type=int, default=60)
     parser.add_argument("--warmup", type=int, default=10)
     parser.add_argument("--device", default="cuda")
-    parser.add_argument("--processes", type=int, default=1, help="Copias simultáneas")
+    parser.add_argument("--processes", type=int, default=1, help="Simultaneous copies")
     parser.add_argument(
-        "--threads", type=int, default=None, help="Hilos CPU por proceso (núcleos/procesos)"
+        "--threads", type=int, default=None, help="CPU threads per process (cores/processes)"
     )
     parser.add_argument("--child", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -125,7 +125,7 @@ def main() -> int:
         args.device,
     ]
     print(
-        f"{args.processes} proceso(s) simultáneo(s), {threads} hilo(s) CPU cada uno ...", flush=True
+        f"{args.processes} simultaneous process(es), {threads} CPU thread(s) each ...", flush=True
     )
     processes = [
         subprocess.Popen(command, env=environment, stdout=subprocess.PIPE, text=True)
@@ -141,7 +141,7 @@ def main() -> int:
         for result in json.loads(line.removeprefix("RESULTS ")):
             collected.setdefault((result["arch"], result["backend"]), []).append(result)
 
-    print(f"\n{'arq':<4} {'backend':<12} {'ms/paso':>9} {'sin NUC':>9} {'h-worker NUC':>13}")
+    print(f"\n{'arch':<4} {'backend':<12} {'ms/step':>9} {'w/o NUC':>9} {'worker-h NUC':>13}")
     totals: dict[str, float] = {}
     for (arch, backend), results in collected.items():
         valid = [item for item in results if "ms_per_step" in item]
@@ -153,14 +153,14 @@ def main() -> int:
         hours = NUC_RUNS_PER_ARCH * 25 * STEPS_PER_EPOCH * ms / 1e3 / 3600
         totals[backend] = totals.get(backend, 0.0) + hours
         print(f"{arch:<4} {backend:<12} {ms:9.2f} {plain:9.2f} {hours:13.1f}")
-    print("\nTotal NUC (horas-worker, con esta concurrencia):")
+    print("\nNUC total (worker-hours, at this concurrency):")
     for backend, hours in sorted(totals.items(), key=lambda item: item[1]):
         print(f"  {backend:<12} {hours:6.1f} h")
     if totals:
         best = min(totals, key=totals.get)
         print(
-            f"\nMás rápido: {best}. Para usarlo: make manifests NUC_SVD={best}, "
-            "y repite el piloto (make local-pilot) antes de make local-budget."
+            f"\nFastest: {best}. To use it: make manifests NUC_SVD={best}, "
+            "and repeat the pilot (make local-pilot) before make local-budget."
         )
     return 0
 

@@ -1,5 +1,5 @@
 # =============================================================================
-# RAM Graph Energy — reproducción de figuras y tablas del artículo
+# RAM Graph Energy — reproduction of the article's figures and tables
 # =============================================================================
 
 SHELL := /bin/bash
@@ -8,63 +8,63 @@ SHELL := /bin/bash
 .PHONY: help install dev pre-commit-install pre-commit lint format format-check test check \
 	reproduce tables figures verify-227 e0 verify audit inventory prepare-data build clean
 
-help: ## Muestra esta ayuda
+help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
-install: ## Crea .venv exactamente desde uv.lock
+install: ## Create .venv exactly from uv.lock
 	uv sync --locked
 
-dev: install pre-commit-install ## Entorno de desarrollo (sync + hooks)
+dev: install pre-commit-install ## Development environment (sync + hooks)
 
-pre-commit-install: ## Instala los hooks de pre-commit
+pre-commit-install: ## Install the pre-commit hooks
 	uv run pre-commit install
 
-pre-commit: ## Ejecuta todos los hooks sobre el repositorio
+pre-commit: ## Run all hooks on the repository
 	uv run pre-commit run --all-files
 
 lint: ## Ruff (lint)
 	uv run ruff check .
 
-format: ## Formatea el código con Ruff
+format: ## Format the code with Ruff
 	uv run ruff format .
 
-format-check: ## Verifica el formato sin modificarlo
+format-check: ## Check formatting without modifying it
 	uv run ruff format --check .
 
-test: ## Ejecuta la suite de pruebas
+test: ## Run the test suite
 	uv run pytest
 
-check: lint format-check test ## Verificación completa (lint + formato + pruebas)
+check: lint format-check test ## Full verification (lint + format + tests)
 
-reproduce: ## Regenera figuras, tablas y cifras en results/
+reproduce: ## Regenerate figures, tables, and numbers in results/
 	uv run python scripts/reproduce.py
 
-tables: ## Regenera solo las tablas y cifras (sin figuras)
+tables: ## Regenerate only the tables and numbers (no figures)
 	uv run python scripts/reproduce.py --no-figures
 
-figures: reproduce ## Alias de reproduce
+figures: reproduce ## Alias for reproduce
 
-verify-227: ## Ejecuta las 227 comprobaciones matemáticas (CPU/float64)
+verify-227: ## Run the 227 mathematical checks (CPU/float64)
 	@tmp=$$(mktemp -d); cp mathematical_checks/verify_mathematics.py $$tmp/; \
 		uv run python $$tmp/verify_mathematics.py; status=$$?; rm -rf $$tmp; exit $$status
 
-e0: ## Ejecuta E0 + E1 + regresiones de auditoría (~5 min)
+e0: ## Run E0 + E1 + audit regressions (~5 min)
 	uv run python -m ram_experiments.cli verify --suite E0,E1,AUDIT --out E0
 
-verify: verify-227 e0 ## Verificación matemática completa (227 checks + E0/E1)
+verify: verify-227 e0 ## Full mathematical verification (227 checks + E0/E1)
 
-audit: ## Audita el manifiesto y el repositorio
+audit: ## Audit the manifest and the repository
 	uv run python -m ram_experiments.cli audit --manifest configs/main_manifest.jsonl --root .
 
-inventory: ## Resume el manifiesto de 610 runs
+inventory: ## Summarize the 610-run manifest
 	uv run python -m ram_experiments.cli inventory --manifest configs/main_manifest.jsonl
 
-prepare-data: ## Descarga MNIST/Fashion-MNIST y crea las particiones deterministas
+prepare-data: ## Download MNIST/Fashion-MNIST and create the deterministic splits
 	uv run python -m ram_experiments.cli prepare-data --datasets mnist,fashion_mnist
 
-build: ## Construye sdist + wheel
+build: ## Build sdist + wheel
 	uv build
 
-clean: ## Limpia cachés y artefactos locales
+clean: ## Clean caches and local artifacts
 	rm -rf .pytest_cache .ruff_cache .mypy_cache dist build htmlcov .coverage E0
 	find . -type d -name __pycache__ -prune -exec rm -rf {} +

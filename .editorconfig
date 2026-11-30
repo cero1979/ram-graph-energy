@@ -13,7 +13,7 @@ indent_size = 4
 indent_size = 2
 
 [*.{md,markdown}]
-# Los saltos de línea en Markdown pueden usar dos espacios finales.
+# Markdown line breaks may use two trailing spaces.
 trim_trailing_whitespace = false
 
 [Makefile]

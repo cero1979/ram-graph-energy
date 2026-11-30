@@ -1,22 +1,22 @@
-"""Presupuesto de cómputo medido a partir del piloto (protocolo, "Work inventory and cost").
+"""Compute budget measured from the pilot (protocol, "Work inventory and cost").
 
-El protocolo pide estimar el costo por celda dataset/arquitectura/método con los
-tiempos del piloto, sumar épocas restantes por el tiempo medido de una fase comparable,
-añadir un margen operativo del 20 % y reservar un 10 % para reintentos, y presentar
-un rango con el mínimo y el máximo medidos. Este módulo hace exactamente eso:
+The protocol asks to estimate the cost per dataset/architecture/method cell from the
+pilot timings, add the remaining epochs using the measured time of a comparable phase,
+add a 20% operational margin and reserve 10% for retries, and present a range with the
+measured minimum and maximum. This module does exactly that:
 
-* Lee ``epochs.jsonl`` de cada run del piloto y toma la duración de cada época como la
-  diferencia de ``elapsed_seconds`` entre épocas consecutivas (la época 1 se descarta
-  porque incluye la preparación del run).
-* Separa las épocas sin presupuesto (calentamiento, o todas en STD/WD/NUC/SN) de las
-  épocas activas (ADMM/PSGD-M con ``tau``), que cuestan distinto.
-* Escala por el número de minibatches: ``ceil(50000/64) / ceil(10000/64)``.
-* Divide el tiempo serial por la concurrencia con la que se midió el piloto
-  (``RAM_CONCURRENT_WORKERS``), porque cada tiempo ya incluye esa contención.
+* Reads ``epochs.jsonl`` from each pilot run and takes the duration of each epoch as
+  the difference of ``elapsed_seconds`` between consecutive epochs (epoch 1 is
+  discarded because it includes run setup).
+* Separates budget-free epochs (warmup, or all of them for STD/WD/NUC/SN) from active
+  epochs (ADMM/PSGD-M with ``tau``), which cost differently.
+* Scales by the number of minibatches: ``ceil(50000/64) / ceil(10000/64)``.
+* Divides the serial time by the concurrency the pilot was measured with
+  (``RAM_CONCURRENT_WORKERS``), because each timing already includes that contention.
 
-Es una estimación, no una duración garantizada: el piloto no llega a la fase fija
-(época 9 en adelante) y se asume que una época activa cuesta lo mismo en transición
-que en fase fija.
+It is an estimate, not a guaranteed duration: the pilot does not reach the fixed phase
+(epoch 9 onward) and an active epoch is assumed to cost the same in the transition
+phase as in the fixed phase.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ def _reduce(values: list[float], statistic: str) -> float:
 
 
 def _epoch_durations(run_dir: Path) -> list[tuple[int, bool, float]]:
-    """``(época, activa, segundos)`` desde la época 2; vacío si el run no existe."""
+    """``(epoch, active, seconds)`` from epoch 2 onward; empty if the run does not exist."""
     path = run_dir / "epochs.jsonl"
     if not path.exists():
         return []
@@ -78,7 +78,7 @@ def _concurrency(run_dir: Path) -> int:
 
 
 def pilot_cell_costs(pilot_runs: list[RunConfig], run_root: Path) -> dict[tuple, dict]:
-    """Duraciones por celda ``(dataset, arquitectura, método)`` medidas en el piloto."""
+    """Per-cell ``(dataset, architecture, method)`` durations measured in the pilot."""
     cells: dict[tuple, dict] = {}
     for run in pilot_runs:
         run_dir = run_root / run.stage / run.run_id()
@@ -97,9 +97,9 @@ def pilot_cell_costs(pilot_runs: list[RunConfig], run_root: Path) -> dict[tuple,
 
 
 def _epoch_plan(run: RunConfig) -> tuple[int, int]:
-    """Épocas ``(sin presupuesto, activas)`` que el run principal aún debe entrenar."""
+    """Epochs ``(budget-free, active)`` that the main run still has to train."""
     if run.parent_run_id is not None:
-        # Continuación 25 -> 100: reutiliza las 25 épocas del padre, todas activas.
+        # 25 -> 100 continuation: reuses the parent's 25 epochs, all remaining are active.
         return 0, run.train.epochs - 25
     if run.uses_budget:
         warmup = min(run.train.warmup_epochs, run.train.epochs)
@@ -113,7 +113,7 @@ def estimate_budget(
     run_root: str | Path = "runs",
     session_hours: float | None = None,
 ) -> dict[str, Any]:
-    """Estimación de horas para el manifiesto principal a partir del piloto."""
+    """Hour estimate for the main manifest based on the pilot."""
     run_root = Path(run_root)
     pilot_runs = read_manifest(pilot_manifest)
     main_runs = read_manifest(main_manifest)
@@ -208,13 +208,13 @@ def estimate_budget(
 
 
 def format_budget(report: dict[str, Any]) -> str:
-    """Tabla legible del presupuesto."""
+    """Human-readable budget table."""
     lines = [
-        f"Perfil: {', '.join(report['numerical_profiles'])}",
-        f"Workers concurrentes en el piloto: {report['pilot_concurrent_workers']}",
-        f"Escala de minibatches principal/piloto: {report['minibatch_scale_main_over_pilot']:.3f}",
+        f"Profile: {', '.join(report['numerical_profiles'])}",
+        f"Concurrent workers in the pilot: {report['pilot_concurrent_workers']}",
+        f"Minibatch scale main/pilot: {report['minibatch_scale_main_over_pilot']:.3f}",
         "",
-        f"{'método':<8} {'mín h':>8} {'media h':>8} {'máx h':>8}   (horas-worker, serial)",
+        f"{'method':<8} {'min h':>8} {'mean h':>8} {'max h':>8}   (worker-hours, serial)",
     ]
     for method, values in report["by_method_serial_hours"].items():
         lines.append(f"{method:<8} {values['min']:8.2f} {values['mean']:8.2f} {values['max']:8.2f}")
@@ -224,16 +224,16 @@ def format_budget(report: dict[str, Any]) -> str:
     lines += [
         f"{'total':<8} {serial['min']:8.2f} {serial['mean']:8.2f} {serial['max']:8.2f}",
         "",
-        f"Reloj (÷ workers):            {wall['min']:.1f} a {wall['max']:.1f} h "
-        f"(media {wall['mean']:.1f} h)",
-        f"Con margen 20 % + reserva 10 %: {margin['min']:.1f} a {margin['max']:.1f} h "
-        f"(media {margin['mean']:.1f} h)",
-        f"Horas ya gastadas en el piloto (serial): {report['pilot_hours_spent_serial']:.2f} h",
+        f"Wall clock (÷ workers):            {wall['min']:.1f} to {wall['max']:.1f} h "
+        f"(mean {wall['mean']:.1f} h)",
+        f"With 20% margin + 10% reserve: {margin['min']:.1f} to {margin['max']:.1f} h "
+        f"(mean {margin['mean']:.1f} h)",
+        f"Hours already spent on the pilot (serial): {report['pilot_hours_spent_serial']:.2f} h",
     ]
     if report.get("sessions_needed"):
         sessions = report["sessions_needed"]
         lines.append(
-            f"Sesiones de {report['session_hours']:.1f} h útiles: "
-            f"{sessions['min']} a {sessions['max']} (media {sessions['mean']})"
+            f"Sessions of {report['session_hours']:.1f} usable h: "
+            f"{sessions['min']} to {sessions['max']} (mean {sessions['mean']})"
         )
     return "\n".join(lines)

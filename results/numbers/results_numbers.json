@@ -1,5 +1,5 @@
 {
-  "_source": "scripts/resultados_articulo.py desde analysis/runs.csv",
+  "_source": "scripts/resultados_articulo.py from analysis/runs.csv",
   "n_numbers": 297,
   "numbers": {
     "NRuns": "610",

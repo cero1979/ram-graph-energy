@@ -1,11 +1,11 @@
-"""Reproduce todas las figuras y tablas del artículo desde ``analysis/runs.csv``.
+"""Reproduce every figure and table of the article from ``analysis/runs.csv``.
 
-Es el equivalente portable de ``make reproduce`` (útil en Windows o sin ``make``)::
+It is the portable equivalent of ``make reproduce`` (useful on Windows or without ``make``)::
 
     uv run python scripts/reproduce.py
 
-Salidas en ``results/``: figuras (PDF + PNG), tablas (TeX + CSV), cifras (TeX + JSON)
-y los CSV con los datos de cada tabla.
+Outputs in ``results/``: figures (PDF + PNG), tables (TeX + CSV), numbers (TeX + JSON)
+and the CSV files with the data behind each table.
 """
 
 from __future__ import annotations
@@ -25,12 +25,12 @@ def _run(script: str, *args: str) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--no-figures", action="store_true", help="omite las figuras")
+    parser.add_argument("--no-figures", action="store_true", help="skip the figures")
     args = parser.parse_args()
 
     _run("tabla_arquitecturas.py")
     _run("resultados_articulo.py", *(["--no-figures"] if args.no_figures else []))
-    print("Reproducción completa: resultados en", ROOT / "results")
+    print("Full reproduction: results in", ROOT / "results")
     return 0
 
 

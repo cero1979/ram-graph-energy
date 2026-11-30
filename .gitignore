@@ -16,14 +16,14 @@ wheels/
 htmlcov/
 coverage.xml
 
-# Entorno y secretos
+# Environment and secrets
 .env
 .env.*
 !.env.example
 *.pem
 *.key
 
-# Datos y artefactos pesados (no versionados)
+# Heavy data and artifacts (not versioned)
 data/raw/
 data/processed/
 runs/
@@ -46,7 +46,7 @@ checkpoints/
 wandb/
 lightning_logs/
 
-# Salidas locales de verificación (se regeneran con make e0)
+# Local verification outputs (regenerated with make e0)
 E0/
 E1/
 E6/
@@ -55,12 +55,12 @@ E6/
 kaggle/working/
 .container-home/
 
-# Sistema operativo / IDE
+# Operating system / IDE
 .DS_Store
 Thumbs.db
 .idea/
 .vscode/
 *.swp
 
-# Índice de tgrep
+# tgrep index
 .tgrep/

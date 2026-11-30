@@ -1,95 +1,97 @@
-# Enmienda 2026-10-30 — proyección nuclear en float32
+# Amendment 2026-10-30 — nuclear projection in float32
 
-Protocolo `RAM-2026-10-13-v1`. Enmienda del **perfil numérico**, hecha antes de
-cualquier entrenamiento del benchmark y antes de cualquier acceso al test.
+Protocol `RAM-2026-10-13-v1`. Amendment to the **numerical profile**, made before
+any benchmark training and before any access to the test set.
 
-## Qué cambia
+## What changes
 
-| | Antes (especificación §2) | Ahora (perfil por defecto) |
+| | Before (specification §2) | Now (default profile) |
 |---|---|---|
-| Entrenamiento | float32, sin AMP ni TF32 | **igual** |
-| SVD y reconstrucción de la proyección conjunta (PSGD-M, paso Z de ADMM, P(W) final, E4 por capas) | float64, NumPy/LAPACK, CPU | **float32**, PyTorch/LAPACK, CPU |
-| Cálculo del umbral común `t` | acumulación float64 | **igual** (float64) |
-| Factibilidad tras cada minibatch de PSGD-M | SVD float64 de la copia devuelta | **cota superior certificada en float64**, sin segunda SVD; si no basta, medición exacta float64 |
-| Factibilidad en la entrada de cada época activa, paso Z de ADMM, P(W) final | SVD float64 de la copia devuelta | **igual** (medición exacta float64) |
-| Auditoría espectral: Ω(W), Ω(Z), E(A), espectros, certificados de la Prop. 9, evaluación final | float64 | **igual** (float64) |
-| Tolerancia primaria | `1e-6 + 1e-5·max(1,|τ|)` | **igual** |
-| Etiqueta del perfil (`numerical_profile`) | `float32-train_float64-cpu-projection` | `float32-train_float32-cpu-projection` |
+| Training | float32, no AMP or TF32 | **same** |
+| SVD and reconstruction of the joint projection (PSGD-M, ADMM Z step, final P(W), layerwise E4) | float64, NumPy/LAPACK, CPU | **float32**, PyTorch/LAPACK, CPU |
+| Computation of the common threshold `t` | float64 accumulation | **same** (float64) |
+| Feasibility after each PSGD-M minibatch | float64 SVD of the returned copy | **certified float64 upper bound**, no second SVD; if insufficient, exact float64 measurement |
+| Feasibility at the entry of each active epoch, ADMM Z step, final P(W) | float64 SVD of the returned copy | **same** (exact float64 measurement) |
+| Spectral audit: Ω(W), Ω(Z), E(A), spectra, Prop. 9 certificates, final evaluation | float64 | **same** (float64) |
+| Primary tolerance | `1e-6 + 1e-5·max(1,|τ|)` | **same** |
+| Profile label (`numerical_profile`) | `float32-train_float64-cpu-projection` | `float32-train_float32-cpu-projection` |
 
-El perfil forma parte del `config_hash`: todos los `run_id` cambian y los manifiestos
-se regeneraron. El perfil float64 sigue disponible y probado:
+The profile is part of the `config_hash`: all `run_id`s change and the manifests
+were regenerated. The float64 profile remains available and tested:
 
 ```bash
 python -m ram_experiments.cli manifest --stage main --projection-dtype float64 --out configs/main_manifest.jsonl
 ```
 
-## Por qué
+## Why
 
-El costo dominante del benchmark es la proyección de PSGD-M: unas 1.55 millones de
-proyecciones conjuntas (90 runs × 22 épocas activas × 783). Medido en una CPU Xeon de
-2.8 GHz con 1 hilo, una proyección completa (SVD + reconstrucción + medición) cuesta:
+The dominant cost of the benchmark is the PSGD-M projection: about 1.55 million
+joint projections (90 runs × 22 active epochs × 783). Measured on a 2.8 GHz Xeon CPU
+with 1 thread, a full projection (SVD + reconstruction + measurement) costs:
 
-| Arquitectura | float64 (antes) | float32 + cota (ahora) | Aceleración |
+| Architecture | float64 (before) | float32 + bound (now) | Speedup |
 |---|---:|---:|---:|
 | 3L | 77.6 ms | 38.8 ms | 2.0× |
 | 6L | 74.3 ms | 41.2 ms | 1.8× |
 | 9L | 77.4 ms | 49.7 ms | 1.6× |
 
-La mitad de la ganancia viene de la SVD float32 de PyTorch; la otra mitad, de sustituir
-la segunda SVD de verificación por la cota certificada. Con matrices de este tamaño
-(la mayor es 784×256), pasar a float32 con NumPy/OpenBLAS **no** acelera la SVD.
+Half of the gain comes from PyTorch's float32 SVD; the other half from replacing
+the second verification SVD with the certified bound. With matrices of this size
+(the largest is 784×256), switching to float32 with NumPy/OpenBLAS does **not** speed up
+the SVD.
 
-## La cota certificada
+## The certified bound
 
-Para cada capa, con los factores realmente usados `Q`, `c`, `Vh` (float32) y la copia
-devuelta `Z`, se reconstruye `Ẑ = Q·diag(c)·Vh` en float64 y se usa
+For each layer, with the actually used factors `Q`, `c`, `Vh` (float32) and the returned
+copy `Z`, `Ẑ = Q·diag(c)·Vh` is reconstructed in float64 and the bound
 
 $$
 \|Z\|_* \le \sum_i c_i\,\|q_i\|_2\,\|v_i\|_2 + \sqrt{\min(m,n)}\,\|Z-\hat Z\|_F ,
 $$
 
-que sale de la desigualdad triangular sobre los términos de rango uno y de
-$\|M\|_* \le \sqrt{\operatorname{rank} M}\,\|M\|_F$. No supone que los factores float32
-sean exactamente ortogonales y no necesita otra SVD. Se suma una holgura de `1e-12`
-(relativa y absoluta) por el redondeo de la propia evaluación en float64. Si
-`cota − τ` supera la tolerancia, se mide Ω exactamente en float64 y, si aún la supera,
-se reintenta una vez con un radio conservador (`τ − 2·violación`), igual que antes.
+is used, which follows from the triangle inequality over the rank-one terms and from
+$\|M\|_* \le \sqrt{\operatorname{rank} M}\,\|M\|_F$. It does not assume that the float32
+factors are exactly orthogonal and needs no further SVD. A slack of `1e-12`
+(relative and absolute) is added for the rounding of the float64 evaluation itself. If
+`bound − τ` exceeds the tolerance, Ω is measured exactly in float64 and, if it still
+exceeds it, one retry is made with a conservative radius (`τ − 2·violation`), as before.
 
-Esto cumple el protocolo E3: "after every PSGD-M projection, save the violation…; at
-least at the beginning/end of each phase, perform a complete float64 measurement". La
-violación por minibatch es una cota superior (conservadora) y se mide exactamente en
-float64 en la entrada de cada época activa y al final de todas las épocas.
+This complies with protocol E3: "after every PSGD-M projection, save the violation…; at
+least at the beginning/end of each phase, perform a complete float64 measurement". The
+per-minibatch violation is a (conservative) upper bound and is measured exactly in
+float64 at the entry of each active epoch and at the end of all epochs.
 
-## Evidencia (E0 repetido para el perfil nuevo)
+## Evidence (E0 repeated for the new profile)
 
-`tests/test_e0.py` (bloque "Enmienda 2026-10-30") y `tests/test_audit_fixes.py`:
+`tests/test_e0.py` (block "Enmienda 2026-10-30") and `tests/test_audit_fixes.py`:
 
-- Las 6 formas de E0 × 5 radios (0, 0.1, 0.8, 1.0, 1.2 Ω) × 2 modos de medición:
-  distancia a la proyección float64 de referencia ≤ `1e-5·max(1,‖Y‖_F)`, factibilidad
-  medida en float64 dentro de la tolerancia primaria, ceros exactos con τ = 0 e
-  identidad bit a bit en el interior.
-- 3L, 6L y 9L con pesos iniciales y α ∈ {0.6, 0.8, 1.0, 1.1}: la cota nunca queda por
-  debajo de Ω exacto. En la frontera, la copia float32 excede τ en 1–4·10⁻⁵, alrededor
-  del 1 % de la tolerancia, y la cota queda a ≈ 3 % de la tolerancia, independiente de
-  la escala de los pesos (probado también con pesos ×3).
-- 50 casos con factores aleatorios no ortogonales: la cota sigue siendo cota superior.
-- Proyección por capas (E4) en float32 frente a float64.
-- Ruta de reintento, validación de la etiqueta del perfil, manifiestos float32/float64
-  con identidades disjuntas, PSGD-M con presupuesto activo factible tras cada
-  proyección en ambos perfiles, y trayectorias float32/float64 cercanas.
+- The 6 E0 shapes × 5 radii (0, 0.1, 0.8, 1.0, 1.2 Ω) × 2 measurement modes:
+  distance to the float64 reference projection ≤ `1e-5·max(1,‖Y‖_F)`, feasibility
+  measured in float64 within the primary tolerance, exact zeros with τ = 0 and
+  bit-for-bit identity in the interior.
+- 3L, 6L and 9L with initial weights and α ∈ {0.6, 0.8, 1.0, 1.1}: the bound never falls
+  below the exact Ω. On the boundary, the float32 copy exceeds τ by 1–4·10⁻⁵, about
+  1 % of the tolerance, and the bound stays at ≈ 3 % of the tolerance, independent of
+  the scale of the weights (also tested with weights ×3).
+- 50 cases with random non-orthogonal factors: the bound remains an upper bound.
+- Layerwise projection (E4) in float32 versus float64.
+- Retry path, profile-label validation, float32/float64 manifests
+  with disjoint identities, PSGD-M with an active budget feasible after every
+  projection in both profiles, and close float32/float64 trajectories.
 
-El oráculo CVXPY de E0 sigue comparando la implementación de referencia float64; el
-perfil float32 se valida contra ella.
+The CVXPY oracle of E0 still compares the float64 reference implementation; the
+float32 profile is validated against it.
 
-## Qué no cambia en el artículo
+## What does not change in the paper
 
-El manuscrito (§6.3) dice: "For the primary float32 training outputs, spectral
-measurements are reevaluated in float64 and feasibility uses 1e-6+1e-5 max(1,|τ|)". Eso
-sigue siendo cierto. Conviene añadir en la descripción de la evaluación una frase como:
+The manuscript (§6.3) says: "For the primary float32 training outputs, spectral
+measurements are reevaluated in float64 and feasibility uses 1e-6+1e-5 max(1,|τ|)". That
+remains true. It would be worth adding a sentence like the following to the description
+of the evaluation:
 "The projection is computed in single precision with a common threshold accumulated in
 double precision; feasibility after each projection is certified by a double-precision
 upper bound on Ω, and an exact double-precision measurement is taken at every epoch."
 
-`MATHEMATICAL_IMPLEMENTATION_SPECIFICATION.md` (§2, "Numerical implementation") pertenece
-al paquete de traspaso con hashes (`SHA256SUMS.json`) y no se modifica: esta enmienda lo
-complementa.
+`MATHEMATICAL_IMPLEMENTATION_SPECIFICATION.md` (§2, "Numerical implementation") belongs
+to the hashed handoff package (`SHA256SUMS.json`) and is not modified: this amendment
+complements it.

@@ -1,190 +1,190 @@
-# Correr el benchmark en tu escritorio con `uv` (sin Docker)
+# Running the benchmark on your desktop with `uv` (no Docker)
 
-Para una máquina propia con GPU NVIDIA, por ejemplo el Legion 5 (RTX 5060) en su Ubuntu
-26.04 o en WSL2. El entorno sale **exactamente** de `uv.lock`: mismas versiones en todas
-las máquinas y la misma huella de código que los manifiestos.
+For your own machine with an NVIDIA GPU, for example the Legion 5 (RTX 5060) on its Ubuntu
+26.04 or on WSL2. The environment comes **exactly** from `uv.lock`: same versions on every
+machine and the same code fingerprint as the manifests.
 
-## Qué instala
+## What it installs
 
-| Paquete | Versión fijada | Nota |
+| Package | Pinned version | Note |
 |---|---|---|
-| Python | 3.11 (`.python-version`) | uv lo descarga si no lo tienes |
-| torch / torchvision | 2.15.0 / 0.29.2 desde PyPI | En Linux x86-64 la rueda trae **CUDA 13.2** con kernels `sm_75 … sm_120` (T4 y RTX 50xx). En Windows/macOS es solo CPU. |
-| numpy / scipy | según `uv.lock` | |
-| cvxpy (grupo `dev`) | 1.9.3 con CLARABEL | oráculo de E0 |
-| nvidia-physicsnemo (extra opcional) | 2.2.2 | observador de épocas y exportación `.mdlus` |
+| Python | 3.11 (`.python-version`) | uv downloads it if you don't have it |
+| torch / torchvision | 2.15.0 / 0.29.2 from PyPI | On Linux x86-64 the wheel ships **CUDA 13.2** with `sm_75 … sm_120` kernels (T4 and RTX 50xx). On Windows/macOS it is CPU-only. |
+| numpy / scipy | per `uv.lock` | |
+| cvxpy (`dev` group) | 1.9.3 with CLARABEL | E0 oracle |
+| nvidia-physicsnemo (optional extra) | 2.2.2 | epoch observer and `.mdlus` export |
 
-El `.venv` ocupa unos 6 GB (las librerías CUDA vienen como paquetes de PyPI). No hace
-falta instalar el CUDA Toolkit: solo el **driver** NVIDIA.
+The `.venv` takes about 6 GB (the CUDA libraries come as PyPI packages). There is no need
+to install the CUDA Toolkit: only the NVIDIA **driver**.
 
-## 1. Requisitos (una vez)
+## 1. Requirements (once)
 
 ```bash
-# Driver NVIDIA: debe mostrar la RTX y "CUDA Version: 13.x" (driver 580 o más reciente)
+# NVIDIA driver: must show the RTX and "CUDA Version: 13.x" (driver 580 or newer)
 nvidia-smi
 
-# uv (si no lo tienes) y actualizado
+# uv (if you don't have it) and up to date
 curl -LsSf https://astral.sh/uv/install.sh | sh
 uv self update
 ```
 
-En WSL2 el driver es el de **Windows** (no instales un driver dentro de WSL); `nvidia-smi`
-dentro de WSL debe funcionar igual.
+On WSL2 the driver is the **Windows** one (do not install a driver inside WSL); `nvidia-smi`
+inside WSL must work the same.
 
-## 2. Crear el entorno
+## 2. Create the environment
 
 ```bash
 cd energia-2
 make install                 # = uv sync --locked
-# o, con el observador/exportación de PhysicsNeMo:
+# or, with the PhysicsNeMo observer/export:
 make install-physicsnemo     # = uv sync --locked --extra physicsnemo
 ```
 
-`--locked` obliga a usar `uv.lock` tal cual. Si uv dice que el lock está desactualizado,
-**no** lo regeneres a la ligera: cambiaría la huella de código y los manifiestos dejarían
-de coincidir (ver §6).
+`--locked` forces `uv.lock` to be used as-is. If uv says the lock is out of date,
+**do not** regenerate it lightly: it would change the code fingerprint and the manifests
+would no longer match (see §6).
 
-## 3. Comprobar la GPU y la puerta E0
+## 3. Check the GPU and the E0 gate
 
 ```bash
-make local-check     # falla si torch no ve CUDA; comprueba sm_120, TF32 y determinismo
-make e0              # E0/E1 + regresiones (CPU, ~3 min); debe terminar en "passed"
+make local-check     # fails if torch does not see CUDA; checks sm_120, TF32 and determinism
+make e0              # E0/E1 + regressions (CPU, ~3 min); must end in "passed"
 ```
 
-`make local-check` escribe `E6/hardware.json` (GPU, VRAM, driver, CPU, versiones), que es
-el inventario que pide E6.
+`make local-check` writes `E6/hardware.json` (GPU, VRAM, driver, CPU, versions), which is
+the inventory E6 requires.
 
-## 4. Datos, piloto, presupuesto y benchmark
+## 4. Data, pilot, budget and benchmark
 
 ```bash
-make local-data                    # MNIST + Fashion-MNIST, splits deterministas
-make local-pilot WORKERS=4         # 36 runs de 5 épocas en la GPU 0
-make local-budget                  # horas estimadas por celda, con margen 20 % + 10 %
-make bench-nuc WORKERS=4           # ¿dónde conviene la SVD de NUC? (~3–5 min)
-# si bench-nuc recomienda otro backend (p. ej. cpu):
+make local-data                    # MNIST + Fashion-MNIST, deterministic splits
+make local-pilot WORKERS=4         # 36 runs of 5 epochs on GPU 0
+make local-budget                  # estimated hours per cell, with 20 % + 10 % margin
+make bench-nuc WORKERS=4           # where is NUC's SVD best placed? (~3–5 min)
+# if bench-nuc recommends another backend (e.g. cpu):
 make manifests NUC_SVD=cpu && make local-pilot WORKERS=4 && make local-budget
-# tras acordar el presupuesto con los coautores:
-make local-run WORKERS=4           # E2 + E4 en una sola cola (STAGE=main), de un tirón
-make local-session HOURS=4         # o por sesiones de 4 h con registro térmico (§5)
-make local-progress                # cuántos runs faltan
+# after agreeing on the budget with the coauthors:
+make local-run WORKERS=4           # E2 + E4 in a single queue (STAGE=main), in one go
+make local-session HOURS=4         # or in 4 h sessions with thermal logging (§5)
+make local-progress                # how many runs remain
 ```
 
-- **Interrupciones**: si se corta (apagón, suspensión, Ctrl+C), vuelve a lanzar el mismo
-  `make local-run`. Los runs completos se reutilizan y los cortados se reanudan desde su
-  último checkpoint; el resultado es idéntico bit a bit.
-- **Por SSH**: lánzalo dentro de `tmux` para que siga si se cae la conexión. Deja el
-  equipo enchufado y sin suspensión.
-- **Workers**: 4 es un buen comienzo (cada run es pequeño y la proyección de PSGD-M usa
-  CPU). Prueba 4 contra 6 en el piloto y quédate con el que dé menos horas en
-  `local-budget`; usa el **mismo** número en el benchmark.
-- **Observador**: `make local-run LOCAL_OBSERVER=physicsnemo` (requiere
-  `make install-physicsnemo`) escribe una línea por época en el log.
-- **Varias GPUs**: `GPUS=0,1 WORKERS=4`.
-- **NUC domina el costo** (SVD de la penalización en cada minibatch). `make bench-nuc`
-  mide la misma penalización con la SVD en la GPU (`train`, `cuda-gesvd`,
-  `cuda-gesvdj`) o en la CPU (`cpu`, con `.to("cpu")`, que conserva autograd). Todas dan
-  el mismo valor y gradiente; elige la más rápida **antes** de lanzar y declárala con
-  `make manifests NUC_SVD=...` (queda en el hash y en `numerical_profile`).
-- **Orden de la cola**: por defecto `mixed`, que alterna PSGD-M (carga la CPU) con NUC
-  (carga la GPU) para usar ambos a la vez. El orden no cambia los resultados.
+- **Interruptions**: if it gets cut off (power outage, suspend, Ctrl+C), launch the same
+  `make local-run` again. Completed runs are reused and interrupted ones resume from their
+  last checkpoint; the result is bit-for-bit identical.
+- **Over SSH**: launch it inside `tmux` so it keeps going if the connection drops. Keep the
+  machine plugged in and with suspend disabled.
+- **Workers**: 4 is a good start (each run is small and the PSGD-M projection uses the
+  CPU). Try 4 against 6 on the pilot and keep whichever gives fewer hours in
+  `local-budget`; use the **same** number for the benchmark.
+- **Observer**: `make local-run LOCAL_OBSERVER=physicsnemo` (requires
+  `make install-physicsnemo`) writes one line per epoch to the log.
+- **Multiple GPUs**: `GPUS=0,1 WORKERS=4`.
+- **NUC dominates the cost** (SVD of the penalty at every minibatch). `make bench-nuc`
+  measures the same penalty with the SVD on the GPU (`train`, `cuda-gesvd`,
+  `cuda-gesvdj`) or on the CPU (`cpu`, with `.to("cpu")`, which preserves autograd). All give
+  the same value and gradient; pick the fastest one **before** launching and declare it with
+  `make manifests NUC_SVD=...` (it goes into the hash and into `numerical_profile`).
+- **Queue order**: by default `mixed`, which alternates PSGD-M (CPU-heavy) with NUC
+  (GPU-heavy) to use both at once. The order does not change the results.
 
-Estimación sin piloto para el Legion (float32, 4 workers): 4–10 h de cómputo, 6–13 h con
-el margen del protocolo. `make local-budget` da el número medido.
+Estimate without a pilot for the Legion (float32, 4 workers): 4–10 h of compute, 6–13 h with
+the protocol margin. `make local-budget` gives the measured number.
 
-## 5. Por sesiones, sin calentar el equipo
+## 5. In sessions, without overheating the machine
 
-El benchmark completo (E2 + E4) se puede partir en sesiones de unas horas. Cada sesión
-para sola al llegar a `HOURS` (los workers terminan la época en curso, guardan checkpoint y
-salen) y la siguiente reanuda donde quedó. El resultado es idéntico bit a bit al de una
-corrida sin cortes; se comprobó cortando por tiempo, con Ctrl+C y con la parada térmica.
+The full benchmark (E2 + E4) can be split into sessions of a few hours. Each session
+stops on its own when it reaches `HOURS` (the workers finish the current epoch, save a checkpoint and
+exit) and the next one resumes where it left off. The result is bit-for-bit identical to an
+uninterrupted run; this was verified by cutting on time, with Ctrl+C and with the thermal stop.
 
-### 5.1 Elegir un perfil fresco (antes del piloto)
+### 5.1 Choosing a cool profile (before the pilot)
 
-| Ajuste | Cómo | Efecto |
+| Setting | How | Effect |
 |---|---|---|
-| Perfil equilibrado | `powerprofilesctl set balanced`, o Fn+Q (en el Legion el botón de encendido suele quedar blanco = equilibrado, azul = silencioso) | baja el límite de potencia de la CPU |
-| Sin turbo (opcional, el que más enfría) | `echo 1 \| sudo tee /sys/devices/system/cpu/intel_pstate/no_turbo` (0 lo revierte; se pierde al reiniciar) | la CPU no sube a sus frecuencias máximas |
-| Menos hilos | `THREADS=3` con `WORKERS=4`: 12 de los 24 núcleos ocupados | menos núcleos calientes a la vez |
-| Ventilación | superficie dura o base refrigerante, rejillas traseras libres, tapa abierta, cargador conectado | |
-| Conservación de batería (opcional) | `echo 1 \| sudo tee /sys/bus/platform/drivers/ideapad_acpi/VPC2004:*/conservation_mode`, si existe | carga solo hasta ~80 %: menos calor y desgaste con horas enchufado |
+| Balanced profile | `powerprofilesctl set balanced`, or Fn+Q (on the Legion the power button is usually white = balanced, blue = quiet) | lowers the CPU power limit |
+| No turbo (optional, cools the most) | `echo 1 \| sudo tee /sys/devices/system/cpu/intel_pstate/no_turbo` (0 reverts it; lost on reboot) | the CPU does not climb to its maximum frequencies |
+| Fewer threads | `THREADS=3` with `WORKERS=4`: 12 of the 24 cores busy | fewer hot cores at once |
+| Ventilation | hard surface or cooling pad, rear vents clear, lid open, charger connected | |
+| Battery conservation (optional) | `echo 1 \| sudo tee /sys/bus/platform/drivers/ideapad_acpi/VPC2004:*/conservation_mode`, if it exists | charges only up to ~80 %: less heat and wear when plugged in for hours |
 
-Estos ajustes cambian el **tiempo**, no los resultados. Aun así, usa los **mismos** en el
-piloto y en todas las sesiones: el presupuesto se mide con ellos y E6 compara costos (cada
-sesión guarda el perfil activo en `E6/sessions/<fecha>/estado_inicio.txt`). Lo que sí
-cambia los resultados es `THREADS` (el redondeo de la SVD en CPU depende del número de
-hilos); por eso la primera sesión lo fija y las demás lo exigen igual.
+These settings change the **time**, not the results. Even so, use the **same** ones for the
+pilot and all sessions: the budget is measured with them and E6 compares costs (each
+session saves the active profile in `E6/sessions/<date>/estado_inicio.txt`). What does
+change the results is `THREADS` (the rounding of the CPU SVD depends on the number of
+threads); that is why the first session fixes it and the rest require the same value.
 
-### 5.2 Medir con ese perfil y decidir `HOURS`
+### 5.2 Measure with that profile and decide `HOURS`
 
 ```bash
 make local-session STAGE=pilot MANIFEST=configs/pilot_manifest.jsonl HOURS=3 THREADS=3
-make local-budget SESSION_HOURS=4    # imprime cuántas sesiones de 4 h hacen falta
+make local-budget SESSION_HOURS=4    # prints how many 4 h sessions are needed
 ```
 
-El piloto por sesión es el mismo `make local-pilot` con registro de temperaturas, así ves
-cuánto se calienta el equipo con ese perfil antes de comprometerte. Para 4–5 sesiones,
-`HOURS` ≈ horas con margen ÷ 5. Si el piloto sale caliente (CPU sostenida por encima de
-~90 °C), apaga el turbo o baja `THREADS` y **repite el piloto**. `THREADS` no forma
-parte del identificador de los runs: si ya corriste el piloto con otro valor, apártalo
-antes (`mv runs/pilot runs/pilot_threads6`); si no, se reutilizaría y el presupuesto
-saldría con los tiempos viejos.
+The session-based pilot is the same `make local-pilot` with temperature logging, so you can
+see how hot the machine gets with that profile before committing. For 4–5 sessions,
+`HOURS` ≈ hours with margin ÷ 5. If the pilot runs hot (CPU sustained above
+~90 °C), disable turbo or lower `THREADS` and **repeat the pilot**. `THREADS` is not
+part of the run identifier: if you already ran the pilot with another value, set it aside
+first (`mv runs/pilot runs/pilot_threads6`); otherwise it would be reused and the budget
+would come out with the old timings.
 
-### 5.3 Cada sesión
+### 5.3 Each session
 
 ```bash
 make local-session HOURS=4 THREADS=3
 ```
 
-- La primera sesión fija `WORKERS`, `THREADS` y `GPUS` en `E6/sessions/config_lock.json`;
-  si una sesión posterior usa otros, se niega a arrancar.
-- Al final imprime el progreso antes/después, la temperatura media y máxima, y la orden
-  exacta de la siguiente sesión.
-- **Ctrl+C** es seguro en cualquier momento: se pierde como mucho la época en curso.
-- **Parada térmica**: si la CPU llega a `TEMP_STOP` (95 °C) o la GPU a `GPU_TEMP_STOP`
-  (87 °C) en 3 lecturas seguidas (~1 min), la sesión se detiene y deja
-  `PARADA_TERMICA.txt`. Son límites prudentes: la CPU tolera más y se protege sola, pero
-  la idea es no sostener ese calor durante horas. `TEMP_STOP=` (vacío) desactiva el límite.
-- Mientras corre, impide la suspensión por inactividad (`systemd-inhibit`). No cierres la
-  tapa. Por SSH, lánzala dentro de `tmux`.
-- Entre sesiones deja enfriar el equipo (20–30 min basta, o hasta el día siguiente):
-  nada se pierde.
-- En `E6/sessions/<fecha>/` quedan `termico.csv` (CPU °C, GPU °C/W/MHz/% y carga cada
-  30 s), el estado de energía al inicio y al final, el progreso y los logs de los workers.
+- The first session locks `WORKERS`, `THREADS` and `GPUS` in `E6/sessions/config_lock.json`;
+  if a later session uses different values, it refuses to start.
+- At the end it prints the before/after progress, the mean and maximum temperature, and the
+  exact command for the next session.
+- **Ctrl+C** is safe at any moment: at most the current epoch is lost.
+- **Thermal stop**: if the CPU reaches `TEMP_STOP` (95 °C) or the GPU reaches `GPU_TEMP_STOP`
+  (87 °C) in 3 consecutive readings (~1 min), the session stops and leaves
+  `PARADA_TERMICA.txt`. These are prudent limits: the CPU tolerates more and protects itself, but
+  the idea is not to sustain that heat for hours. `TEMP_STOP=` (empty) disables the limit.
+- While it runs, it prevents idle suspend (`systemd-inhibit`). Do not close the
+  lid. Over SSH, launch it inside `tmux`.
+- Between sessions let the machine cool down (20–30 min is enough, or until the next day):
+  nothing is lost.
+- `E6/sessions/<date>/` keeps `termico.csv` (CPU °C, GPU °C/W/MHz/% and load every
+  30 s), the power state at start and end, the progress and the worker logs.
 
-Cuando `make local-progress` dice `TODO TERMINADO`, el benchmark está completo.
+When `make local-progress` says `ALL DONE`, the benchmark is complete.
 
-## 6. Reglas que conviene no romper
+## 6. Rules best not broken
 
-- **No mezcles plataformas**: si corres el benchmark aquí, no completes runs en Kaggle (ni
-  al revés). E6 compara costos en una sola máquina.
-- **El lock es parte de la identidad**: la huella de código incluye `pyproject.toml`,
-  `uv.lock` y `src/`. Si cambias cualquiera, ejecuta `make manifests` **antes** de lanzar
-  y nunca a mitad del benchmark (el runner se niega a ejecutar un manifiesto desfasado).
-- **Finales de línea**: `.gitattributes` fija LF para que un checkout en Windows no
-  cambie la huella.
+- **Do not mix platforms**: if you run the benchmark here, do not complete runs on Kaggle (nor
+  the other way around). E6 compares costs on a single machine.
+- **The lock is part of the identity**: the code fingerprint includes `pyproject.toml`,
+  `uv.lock` and `src/`. If you change any of them, run `make manifests` **before** launching
+  and never in the middle of the benchmark (the runner refuses to execute an outdated manifest).
+- **Line endings**: `.gitattributes` fixes LF so that a checkout on Windows does not
+  change the fingerprint.
 
-## 7. Otras máquinas
+## 7. Other machines
 
-- **ThinkPad sin GPU (Linux)**: `make install` funciona igual (descarga también las
-  librerías CUDA, ~3 GB, que no se usan). Sirve para `make check`, `make e0` y analizar
-  resultados; `make local-check` fallará a propósito porque no hay GPU.
-- **Windows nativo**: la rueda de PyPI es solo CPU, así que la GPU no se usaría. Usa WSL2
-  o el Ubuntu del arranque dual. Si de verdad necesitas Windows nativo con GPU, hay que
-  añadir el índice CUDA de PyTorch para `sys_platform == 'win32'` y regenerar `uv.lock`
-  en esa máquina (eso cambia la huella: `make manifests`).
-- **Contenedor de PhysicsNeMo** (`docs/legion.md`) y **Kaggle** (`kaggle/README.md`) no
-  usan `uv`: usan el PyTorch de su imagen y el código desde `src/`.
+- **ThinkPad without a GPU (Linux)**: `make install` works the same (it also downloads the
+  CUDA libraries, ~3 GB, which go unused). It is useful for `make check`, `make e0` and analyzing
+  results; `make local-check` will fail on purpose because there is no GPU.
+- **Native Windows**: the PyPI wheel is CPU-only, so the GPU would not be used. Use WSL2
+  or the dual-boot Ubuntu. If you truly need native Windows with a GPU, you must
+  add PyTorch's CUDA index for `sys_platform == 'win32'` and regenerate `uv.lock`
+  on that machine (that changes the fingerprint: `make manifests`).
+- The **PhysicsNeMo container** (`docs/legion.md`) and **Kaggle** (`kaggle/README.md`) do not
+  use `uv`: they use their image's PyTorch and the code from `src/`.
 
-## 8. Problemas frecuentes
+## 8. Common problems
 
-| Síntoma | Causa | Qué hacer |
+| Symptom | Cause | What to do |
 |---|---|---|
-| `make local-check`: "sin CUDA" | driver ausente/antiguo o entorno sin la rueda CUDA | `nvidia-smi`; actualiza el driver (CUDA 13.x); `make install` en Linux |
-| `no kernel image is available` | torch sin `sm_120` | usa el entorno del lock (torch 2.15 cu132), no otro Python del sistema |
-| `uv sync --locked` dice que el lock no coincide | editaste `pyproject.toml` | deshaz el cambio, o `uv lock` + `make manifests` antes de lanzar nada |
-| uv no entiende el lock | uv muy antiguo | `uv self update` |
-| `manifest code fingerprint does not match` | código o lock distinto al de los manifiestos | `make manifests` (antes de empezar) |
-| Muy lento con muchos workers | CPU saturada por las proyecciones | baja `WORKERS` o `THREADS` (antes del piloto, no a mitad del benchmark) |
-| `local-session`: "el benchmark empezó con …" | `WORKERS`/`THREADS`/`GPUS` distintos a los de la primera sesión | repite los mismos valores (la orden exacta sale al final de cada sesión) |
-| `local-session`: "ya hay procesos del benchmark corriendo" | otra sesión sigue abierta (otra terminal o `tmux`) | espera a que termine o detenla con Ctrl+C |
-| La sesión para por temperatura | perfil de rendimiento, turbo o ventilación pobre | §5.1; los runs reanudan sin pérdida |
+| `make local-check`: "no CUDA" | driver missing/old or environment without the CUDA wheel | `nvidia-smi`; update the driver (CUDA 13.x); `make install` on Linux |
+| `no kernel image is available` | torch without `sm_120` | use the lock's environment (torch 2.15 cu132), not another system Python |
+| `uv sync --locked` says the lock does not match | you edited `pyproject.toml` | undo the change, or `uv lock` + `make manifests` before launching anything |
+| uv does not understand the lock | very old uv | `uv self update` |
+| `manifest code fingerprint does not match` | code or lock different from the manifests' | `make manifests` (before starting) |
+| Very slow with many workers | CPU saturated by the projections | lower `WORKERS` or `THREADS` (before the pilot, not mid-benchmark) |
+| `local-session`: "the benchmark started with …" | `WORKERS`/`THREADS`/`GPUS` different from the first session's | repeat the same values (the exact command is printed at the end of each session) |
+| `local-session`: "benchmark processes are already running" | another session is still open (another terminal or `tmux`) | wait for it to finish or stop it with Ctrl+C |
+| The session stops on temperature | performance profile, turbo or poor ventilation | §5.1; the runs resume without loss |

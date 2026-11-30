@@ -74,7 +74,7 @@ def feasibility_report(
     z: list[torch.Tensor] | list[np.ndarray] | None = None,
 ) -> dict[str, Any]:
     """Direct violation and the two dimension-based certificates."""
-    # Auditoría espectral en float64 (también para la cota con residuales nucleares).
+    # Spectral audit in float64 (also for the bound with nuclear residuals).
     matrices = [
         weight.detach().cpu().double().numpy()
         if isinstance(weight, torch.Tensor)
@@ -148,10 +148,10 @@ def admm_epoch_certificates(
     tau_current: float,
     tau_final: float,
 ) -> dict[str, Any]:
-    """Certificados de factibilidad de E3 en una época activa, con ambos ``tau``.
+    """E3 feasibility certificates in an active epoch, with both ``tau``.
 
-    Usa los mismos tensores ``W`` y ``Z`` para las dos cotas (residual nuclear y
-    dimensional) y conserva la diferencia ``cota - violación directa``.
+    Uses the same ``W`` and ``Z`` tensors for the two bounds (nuclear and
+    dimensional residual) and keeps the ``bound - direct violation`` difference.
     """
     current = feasibility_report(weights, tau_current, z=z)
     final = feasibility_report(weights, tau_final, z=z)
@@ -185,16 +185,16 @@ def full_gradient_diagnostics(
     rho_used: float | None = None,
     z_new: list[torch.Tensor] | None = None,
 ) -> dict[str, Any]:
-    """Gradiente completo de ``f_data`` (no de minibatch) y residuales de la Prop. 10.
+    """Full gradient of ``f_data`` (not minibatch) and residuals from Prop. 10.
 
-    El gradiente se obtiene sumando gradientes de la suma de pérdidas por lote y
-    dividiendo por ``N`` (equivale al gradiente de la media sobre todos los
-    ejemplos); la norma se calcula al final, no se suman normas. Para una MLP ReLU
-    no hay ``L`` justificada: se reportan diagnósticos con
-    ``stationarity_certificate_applicable=False`` y ``bound=None``.
+    The gradient is obtained by summing gradients of the per-batch loss sum and
+    dividing by ``N`` (equivalent to the gradient of the mean over all examples);
+    the norm is computed at the end, norms are not summed. For a ReLU MLP there is
+    no justified ``L``: diagnostics are reported with
+    ``stationarity_certificate_applicable=False`` and ``bound=None``.
     """
-    # Se comprueba la parametrización SIN leer ``layer.weight``: en modo train esa
-    # lectura ejecutaría una iteración de potencia de SN.
+    # The parametrization is checked WITHOUT reading ``layer.weight``: in train mode
+    # that read would run an SN power iteration.
     if any(torch.nn.utils.parametrize.is_parametrized(layer) for layer in model.layers):
         return {
             "applicable": False,
