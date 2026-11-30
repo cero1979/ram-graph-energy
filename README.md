@@ -132,11 +132,10 @@ Repo_git/
 │   ├── tabla_arquitecturas.py # Table 1
 │   ├── run_parallel.py        # parallel execution of manifests on GPU
 │   └── worker_shim.py         # per-worker thread pinning
-├── analysis/                  # frozen runs.csv + calibration + result CSVs
+├── analysis/                  # frozen runs.csv (final metrics of the 610 runs)
 ├── configs/                   # protocol and manifests of 610 runs (provenance)
 ├── mathematical_checks/       # original script of the 227 checks + outputs
-├── kaggle/                    # Kaggle execution notebooks (provenance)
-├── docs/                      # implementation, amendments, and execution guides
+├── docs/                      # audit and protocol amendments
 ├── results/                   # generated figures, tables, numbers, and CSVs
 ├── Makefile
 ├── pyproject.toml

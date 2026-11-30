@@ -1,11 +1,9 @@
-"""Chained sessions (Kaggle T4 x2): dependencies, state, notebooks and operator."""
+"""Chained training sessions: dependencies, state packing and resumption."""
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -16,16 +14,6 @@ from ram_experiments.data import synthetic_bundle
 from ram_experiments.manifest import generate_main_manifest, write_manifest
 from ram_experiments.runner import execute_manifest
 from ram_experiments.sessions import pack_state, progress_report, restore_state, run_status
-
-ROOT = Path(__file__).resolve().parents[1]
-
-
-def _load_script(name: str):
-    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 def _write_data(folder: Path) -> None:
@@ -198,36 +186,6 @@ def test_restore_picks_the_latest_session(tmp_path: Path):
     restored = restore_state([tmp_path / "inputs"], tmp_path / "restored")
     assert restored["session"] == 2
     assert (tmp_path / "restored" / "E2" / "run-2").exists()
-
-
-def test_kernel_metadata_chains_sessions_and_requests_t4(tmp_path: Path):
-    ops = _load_script("kaggle_ops")
-    first = ops.build_kernel_dir("main", "someone", session=1, out_root=tmp_path)
-    second = ops.build_kernel_dir(
-        "main", "someone", session=2, config={"RAM_SESSION_LIMIT_HOURS": "12"}, out_root=tmp_path
-    )
-    e0 = ops.build_kernel_dir("e0", "someone", out_root=tmp_path)
-    meta1 = json.loads((first / "kernel-metadata.json").read_text())
-    meta2 = json.loads((second / "kernel-metadata.json").read_text())
-    meta_e0 = json.loads((e0 / "kernel-metadata.json").read_text())
-    assert meta1["id"] == "someone/energia-2-main-s01" and meta1["kernel_sources"] == []
-    assert meta2["kernel_sources"] == ["someone/energia-2-main-s01"]
-    assert meta2["machine_shape"] == "NvidiaTeslaT4" and meta2["enable_gpu"]
-    assert meta2["dataset_sources"] == ["someone/energia-2-code"]
-    assert meta_e0["enable_gpu"] is False and "machine_shape" not in meta_e0
-    notebook = (second / "notebook.ipynb").read_text()
-    assert '\\"RAM_SESSION_LIMIT_HOURS\\": \\"12\\"' in notebook
-
-
-def test_committed_notebooks_match_the_generator():
-    generator = _load_script("make_kaggle_notebooks")
-    for relative, notebook in generator.notebooks().items():
-        committed = json.loads((ROOT / "kaggle" / relative).read_text(encoding="utf-8"))
-        assert committed == json.loads(json.dumps(notebook)), f"regenerate {relative}"
-        source = "\n".join(
-            "".join(cell["source"]) for cell in notebook["cells"] if cell["cell_type"] == "code"
-        )
-        compile(source, relative, "exec")
 
 
 def test_budget_counts_sessions(tmp_path: Path):

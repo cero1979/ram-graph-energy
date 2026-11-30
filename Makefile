@@ -5,7 +5,7 @@
 SHELL := /bin/bash
 
 .DEFAULT_GOAL := help
-.PHONY: help install dev pre-commit-install pre-commit lint format format-check test check \
+.PHONY: help install dev lint format format-check test check \
 	reproduce tables figures verify-227 e0 verify audit inventory prepare-data build clean
 
 help: ## Show this help
@@ -14,13 +14,7 @@ help: ## Show this help
 install: ## Create .venv exactly from uv.lock
 	uv sync --locked
 
-dev: install pre-commit-install ## Development environment (sync + hooks)
-
-pre-commit-install: ## Install the pre-commit hooks
-	uv run pre-commit install
-
-pre-commit: ## Run all hooks on the repository
-	uv run pre-commit run --all-files
+dev: install ## Development environment (sync)
 
 lint: ## Ruff (lint)
 	uv run ruff check .

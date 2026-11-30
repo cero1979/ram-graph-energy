@@ -49,7 +49,7 @@ def require_physicsnemo() -> str:
     if version is None:
         raise RuntimeError(
             "PhysicsNeMo is not installed. Use the container "
-            "nvcr.io/nvidia/physicsnemo/physicsnemo (see docs/legion.md) or "
+            "nvcr.io/nvidia/physicsnemo/physicsnemo or "
             "`pip install nvidia-physicsnemo` in an environment with its own CUDA torch."
         )
     parts = tuple(int(piece) for piece in version.split(".")[:2] if piece.isdigit())

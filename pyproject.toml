@@ -52,21 +52,16 @@ module-name = "ram_experiments"
 
 [dependency-groups]
 dev = [
-    "pre-commit>=3.7",
     "cvxpy>=1.5",
     "pytest>=8.0",
     "ruff>=0.6",
-]
-notebooks = [
-    "ipykernel>=6.29",
-    "nbstripout>=0.7",
 ]
 
 [tool.ruff]
 line-length = 100
 target-version = "py311"
 src = ["src", "tests", "scripts"]
-extend-exclude = ["mathematical_checks", "results", "kaggle"]
+extend-exclude = ["mathematical_checks", "results"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "C4"]
@@ -74,7 +69,6 @@ select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "C4"]
 [tool.ruff.lint.per-file-ignores]
 # Long LaTeX templates and intentional mathematical symbols.
 "scripts/resultados_articulo.py" = ["E501", "RUF001", "RUF002", "RUF003"]
-"scripts/make_kaggle_notebooks.py" = ["E501"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["ram_experiments"]
